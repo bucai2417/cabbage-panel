@@ -28,7 +28,7 @@ ARG DEBIAN_MIRROR=https://mirrors.tuna.tsinghua.edu.cn/debian
 ARG DEBIAN_SECURITY_MIRROR=https://mirrors.tuna.tsinghua.edu.cn/debian-security
 
 # 版本号写入二进制。
-ARG VERSION=1.0.1
+ARG VERSION=1.0.2
 ARG COMMIT=dev
 
 # ---------- 基础镜像：运行时需要 glibc，只拉这一个镜像 ----------

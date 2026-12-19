@@ -25,7 +25,7 @@ services:
         GOPROXY: ${GOPROXY:-https://goproxy.cn,direct}
         DEBIAN_MIRROR: ${DEBIAN_MIRROR:-https://mirrors.tuna.tsinghua.edu.cn/debian}
         DEBIAN_SECURITY_MIRROR: ${DEBIAN_SECURITY_MIRROR:-https://mirrors.tuna.tsinghua.edu.cn/debian-security}
-    image: cabbage-panel:1.0.1
+    image: cabbage-panel:1.0.2
     container_name: cabbage-panel
     ports:
       - "5700:5700"

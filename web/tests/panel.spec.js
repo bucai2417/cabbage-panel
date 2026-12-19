@@ -300,7 +300,7 @@ test('mobile: navigation, task dialog and no page overflow', async ({ page }) =>
   await expect(page.getByLabel('文件内容编辑器')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.getByRole('button', { name: '打开导航' }).click()
-  await page.getByRole('button', { name: '运行日志', exact: true }).click()
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name: '运行日志', exact: true }).click()
   await expect(page.locator('.log-group-card')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
