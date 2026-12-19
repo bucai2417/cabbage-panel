@@ -1,7 +1,6 @@
 package panel
 
 import (
-	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -10,8 +9,8 @@ import (
 var (
 	// Python: ModuleNotFoundError: No module named 'requests' / ImportError
 	pythonMissing = regexp.MustCompile(`(?m)(?:ModuleNotFoundError|ImportError):\s+No module named ['"]?([A-Za-z0-9_.\-]+)['"]?`)
-	// Node: Error: Cannot find module 'axios' / require('axios')
-	nodeMissing = regexp.MustCompile(`(?m)Cannot find module ['"]([^'"]+)['"]`)
+	// Node: Error: Cannot find module 'axios' / ESM: Cannot find package 'axios'
+	nodeMissing = regexp.MustCompile(`(?m)(?:Cannot find module|Cannot find package) ['"]([^'"]+)['"]`)
 	// Shell: command not found（仅记录，不自动安装，避免误装）
 	shellMissing = regexp.MustCompile(`(?m)^([A-Za-z0-9_.\-]+): command not found`)
 )
@@ -42,11 +41,7 @@ type missingDependency struct {
 
 // detectMissingDependencies 扫描任务日志末尾，识别缺失依赖。
 func (app *App) detectMissingDependencies(logName string) []missingDependency {
-	target, err := safePath(filepath.Join(app.root, "logs"), logName)
-	if err != nil {
-		return nil
-	}
-	content, err := readText(target, 512<<10)
+	content, err := app.logTail(logName)
 	if err != nil {
 		return nil
 	}

@@ -417,8 +417,8 @@ func (engine *Engine) execute(job *Job) {
 		}
 		_, _ = engine.app.store.save("dependencies", Object{"id": job.TaskID, "status": depStatus, "lastStatus": status})
 	}
-	// 任务失败时自动识别缺失依赖并安装；默认关闭，避免第三方脚本借日志写入触发任意安装。
-	if job.Kind == "crons" && status == "failed" && engine.app.store.setting("autoInstallDeps", "false") == "true" {
+	// 任务、脚本管理运行与调试运行失败时自动识别缺失依赖并安装；默认关闭，避免第三方脚本借日志写入触发任意安装。
+	if (job.Kind == "crons" || job.Kind == "scripts") && status == "failed" && engine.app.store.setting("autoInstallDeps", "false") == "true" {
 		if missing := engine.app.detectMissingDependencies(logName); len(missing) > 0 {
 			if created := engine.app.autoInstallMissing(missing); len(created) > 0 {
 				fmt.Fprintf(writer, "\n已自动添加依赖: %s（安装完成后可重新运行）\n", strings.Join(created, ", "))
