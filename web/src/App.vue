@@ -235,7 +235,12 @@ function startActivityPolling() {
 function onVisibilityChange() { if (!document.hidden) refreshActivity() }
 async function openUpdate() { settingsTab.value = 'about'; await navigate('settings') }
 watch(loggedIn, value => { if (value) { checkUpdateHint(); checkNotice(); startActivityPolling() } else stopActivityPolling() })
-function keyboard(event) { if ((event.ctrlKey || event.metaKey) && event.key === 'k') { event.preventDefault(); document.querySelector('#global-search')?.focus() } }
+function keyboard(event) {
+  if ((event.ctrlKey || event.metaKey) && event.key === 'k') { event.preventDefault(); document.querySelector('#global-search')?.focus(); return }
+  const tag = document.activeElement?.tagName
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || document.activeElement?.isContentEditable) return
+  if (event.key === '/' && page.value !== 'tasks') { event.preventDefault(); document.querySelector('#global-search')?.focus() }
+}
 async function bootstrap() {
   try {
     const state = await api('/system/init'); initialized.value = state.isInitialized; version.value = state.version
@@ -324,7 +329,9 @@ onUnmounted(() => { if (updateTimer) clearInterval(updateTimer); if (activityTim
         <div v-if="openTabIds.includes('dependencies')" v-show="page === 'dependencies'" class="page-pane"><Resources kind="dependencies" /></div>
         <div v-if="openTabIds.includes('api-docs')" v-show="page === 'api-docs'" class="page-pane"><ApiDocs @navigate="navigate" /></div>
         <div v-if="openTabIds.includes('settings')" v-show="page === 'settings'" class="page-pane"><Settings :version="version" :focus-tab="settingsTab" @consume-tab="settingsTab = ''" /></div>
-      </main><footer class="page-footer"><span>大白菜面板 <span class="footer-dot">·</span> 让自动化回归简单</span><span>Go + Vue · SQLite</span></footer>
+      </main>
+      <nav class="bottom-nav" aria-label="移动端导航"><button v-for="item in navigation.slice(0, 5)" :key="item.id" :class="{ active: page === item.id }" @click="navigate(item.id)"><Icon :name="item.icon" :size="20" /><span>{{ item.label.replace('管理', '').replace('定时', '') }}</span></button></nav>
+      <footer class="page-footer"><span>大白菜面板 <span class="footer-dot">·</span> 让自动化回归简单</span><span>Go + Vue · SQLite</span></footer>
     </div>
   </div>
   <div v-if="noticeOpen" class="overlay notice-overlay" @mousedown.self="noticeOpen = false"><section class="modal notice-modal" role="dialog" aria-modal="true" aria-labelledby="notice-title"><header><div><span class="eyebrow">NOTICE</span><h2 id="notice-title">通知</h2></div><button class="icon-button" aria-label="关闭通知" @click="noticeOpen = false"><Icon name="X" /></button></header><div class="notice-body"><p v-if="noticeLoading" class="muted">正在获取通知…</p><p v-else-if="noticeText" class="notice-text">{{ noticeText }}</p><p v-else class="muted">暂无通知内容。</p></div><footer><a class="small-button" href="https://github.com/bucai2417/cabbage-panel" target="_blank" rel="noopener noreferrer"><Icon name="GitBranch" :size="15" />项目主页</a><button class="button" @click="noticeOpen = false">关闭</button></footer></section></div>

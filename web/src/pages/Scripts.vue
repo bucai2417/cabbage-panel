@@ -20,7 +20,9 @@ const selectable = computed(() => visible.value.filter(file => !file.builtin))
 const currentDirectory = computed(() => { const item = files.value.find(file => file.path === active.value); return item && !item.isLeaf ? item.path : parent(active.value) })
 function parent(name) { return name.includes('/') ? name.slice(0, name.lastIndexOf('/')) : '' }
 function expandParents(name) { let directory = parent(name); const next = new Set(expanded.value); while (directory) { next.add(directory); directory = parent(directory) } expanded.value = next }
-async function load() { files.value = await api('/' + mode.value + '/tree'); selected.value = selected.value.filter(name => files.value.some(file => file.path === name)); if (active.value && !files.value.some(file => file.path === active.value)) active.value = '' }
+const taskCounts = ref({})
+async function loadTaskCounts() { try { const tasks = await api('/crons'); const counts = {}; for (const task of tasks) { const m = String(task.command || '').match(/^task\s+"?([^"\s]+)"?/); if (m) counts[m[1]] = (counts[m[1]] || 0) + 1 } taskCounts.value = counts } catch { taskCounts.value = {} } }
+async function load() { loadTaskCounts(); files.value = await api('/' + mode.value + '/tree'); selected.value = selected.value.filter(name => files.value.some(file => file.path === name)); if (active.value && !files.value.some(file => file.path === active.value)) active.value = '' }
 async function canLeave() { return !editor.value || await editor.value.canLeave() }
 async function open(file) { if (!file) return; if (!file.isLeaf) { const next = new Set(expanded.value); if (next.has(file.path)) next.delete(file.path); else next.add(file.path); expanded.value = next; return } if (active.value === file.path || !await canLeave()) return; active.value = file.path; expandParents(file.path) }
 async function switchMode(value) { if (value === mode.value || !await canLeave()) return; mode.value = value; active.value = ''; selected.value = []; search.value = ''; expanded.value = new Set(); await action(load) }
@@ -95,8 +97,9 @@ const fields = computed(() => {
   return [{ key: 'destination', label: '目标文件夹', type: 'select', options: [{ value: '', label: '/（根目录）' }, ...directories.value.map(file => ({ value: file.path, label: file.path }))], hint: '保留原文件名；已存在的目标不会覆盖。' }]
 })
 const titles = { file: '新建文件', folder: '新建文件夹', upload: '从本地上传', remote: '从外链创建', move: '移动所选文件', copy: '复制所选文件', rename: '重命名' }
-function showMenu(file, event) { const bounds = event.currentTarget.getBoundingClientRect(); menu.value = { file, left: Math.max(8, Math.min(bounds.right - 190, window.innerWidth - 200)), top: Math.max(8, Math.min(bounds.bottom + 4, window.innerHeight - 320)) } }
-function closeMenu(event) { if (!event.target.closest('.file-context-menu') && !event.target.closest('.file-menu-trigger') && !event.target.closest('.create-menu-wrap')) { menu.value = null; createMenu.value = false } }
+function showMenu(file, event) { const x = event.clientX ?? event.currentTarget.getBoundingClientRect().right; const y = event.clientY ?? event.currentTarget.getBoundingClientRect().bottom; menu.value = { file, left: Math.max(8, Math.min(x, window.innerWidth - 200)), top: Math.max(8, Math.min(y, window.innerHeight - 340)) } }
+function closeMenu(event) { if (!event.target.closest('.file-context-menu') && !event.target.closest('.file-menu-trigger') && !event.target.closest('.create-menu-wrap')) { menu.value = null; createMenu.value = false; blankMenu.value = null } }
+function onTreeContextMenu(event) { if (event.target.closest('.tree-row')) return; event.preventDefault(); menu.value = null; blankMenu.value = { left: Math.max(8, Math.min(event.clientX, window.innerWidth - 200)), top: Math.max(8, Math.min(event.clientY, window.innerHeight - 220)) } }
 function keyboard(event) { if (event.key === 'Escape' && !event.defaultPrevented) { menu.value = null; if (!modal.value) fullScreen.value = false } }
 function selectAll(event) { selected.value = event.target.checked ? selectable.value.map(file => file.path) : [] }
 function download(file) { action(async () => { const content = await api('/' + mode.value + '/detail?path=' + encodeURIComponent(file.path)); const address = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' })); const link = document.createElement('a'); link.href = address; link.download = file.name; link.click(); setTimeout(() => URL.revokeObjectURL(address), 1000) }); menu.value = null }
@@ -183,15 +186,79 @@ async function onDrop(event) {
   dropFolder.value = ''
   await uploadFiles(Array.from(event.dataTransfer?.files || []), directory)
 }
+// 选中脚本一键创建定时任务：命令自动填 task 路径，名称/调度优先取脚本头部注释
+const taskModal = ref(null), taskSaving = ref(false), blankMenu = ref(null)
+const runnableExt = /\.(py|js|ts|sh)$/i
+function scriptBaseName(path) { return path.split('/').pop().replace(/\.[^.]+$/, '') }
+function parseScriptHeader(content) {
+  const lines = String(content || '').split('\n').slice(0, 50)
+  let name = '', schedule = ''
+  for (const line of lines) {
+    if (!name) { const m = line.match(/\bEnv\s*\(\s*['"]([^'"]+)['"]\s*\)/); if (m) name = m[1].trim() }
+    if (!schedule) {
+      const m = line.match(/@?cron\b\s*[:=]?\s*["']?(@every\s+\S+|(?:[\d*/,\-]+\s+){4,5}[\d*/,\-]+)/i)
+      if (m) schedule = m[1].trim()
+    }
+    if (name && schedule) break
+  }
+  return { name, schedule }
+}
+async function openCreateTask(paths) {
+  menu.value = null
+  const targets = paths.filter(path => { const file = files.value.find(item => item.path === path); return file && file.isLeaf })
+  if (!targets.length) return toast('请选择脚本文件', 'error')
+  const rows = []
+  for (const path of targets) {
+    let header = { name: '', schedule: '' }
+    try { header = parseScriptHeader(await api('/scripts/detail?path=' + encodeURIComponent(path))) } catch { /* 读不到头部就用文件名 */ }
+    rows.push({ path, name: header.name || scriptBaseName(path), schedule: header.schedule || '0 8 * * *', command: 'task ' + (/\s/.test(path) ? '"' + path + '"' : path), runnable: runnableExt.test(path) })
+  }
+  taskModal.value = rows
+}
+async function previewRowCron(row) {
+  try { const result = await api('/crons/preview', 'POST', { schedule: row.schedule || '' }); row.cronText = result.description + (result.next?.length ? ' · 下次 ' + result.next[0] : ''); row.cronInvalid = !result.valid } catch { row.cronText = '' }
+}
+async function submitCreateTask() {
+  if (!taskModal.value?.length || taskSaving.value) return
+  if (taskModal.value.some(row => !row.name.trim())) return toast('任务名称不能为空', 'error')
+  taskSaving.value = true
+  let done = 0
+  const errors = []
+  for (const row of taskModal.value) {
+    try {
+      await api('/crons', 'POST', { name: row.name.trim(), command: row.command, schedule: row.schedule.trim(), remarks: '', timeout: 0 })
+      done++
+    } catch (error) { errors.push(row.path + '：' + error.message) }
+  }
+  taskSaving.value = false
+  if (done) { taskModal.value = null; selected.value = [] }
+  toast(errors.length ? '已创建 ' + done + ' 个任务，失败：' + errors[0] : '已创建 ' + done + ' 个定时任务，可到「定时任务」页查看', errors.length ? 'error' : 'success')
+}
 onMounted(() => { action(load); document.addEventListener('pointerdown', closeMenu); window.addEventListener('keydown', keyboard) })
 onBeforeUnmount(() => { document.removeEventListener('pointerdown', closeMenu); window.removeEventListener('keydown', keyboard) })
 </script>
 <template>
   <div class="section-toolbar"><div class="tabs"><button :class="{ active: mode === 'scripts' }" @click="switchMode('scripts')">脚本文件</button><button :class="{ active: mode === 'configs' }" @click="switchMode('configs')">配置文件</button></div><div class="actions"><button class="button compact" @click="create('folder')"><Icon name="FolderPlus" :size="16" />新建文件夹</button><div class="create-menu-wrap"><button class="button primary compact" @click="toggleCreateMenu"><Icon name="Plus" :size="16" />新建文件</button><div v-if="createMenu" class="file-context-menu create-menu" role="menu"><button role="menuitem" @click="create('file'); createMenu = false"><Icon name="FilePlus" :size="15" />创建空文件</button><button role="menuitem" @click="create('upload'); createMenu = false"><Icon name="Upload" :size="15" />从本地上传</button><button role="menuitem" @click="create('remote'); createMenu = false"><Icon name="Link" :size="15" />从外链创建</button></div></div></div></div>
-  <div v-if="selected.length" class="bulk-bar"><span>已选择 {{ selected.length }} 项</span><button :disabled="saving" @click="downloadSelected"><Icon name="Download" :size="15" />下载</button><button :disabled="saving" @click="operate('move', selected)">移动</button><button :disabled="saving" @click="operate('copy', selected)">复制</button><button class="danger-text" :disabled="saving" @click="operate('delete', selected)">删除</button><button @click="selected = []">取消选择</button></div><div v-if="operationErrors.length" class="operation-errors" role="alert"><div v-for="item in operationErrors" :key="item.path">{{ item.path }}：{{ item.error }}</div><button class="small-button" @click="operationErrors = []">关闭</button></div>
+  <div v-if="selected.length" class="bulk-bar"><span>已选择 {{ selected.length }} 项</span><button v-if="mode === 'scripts'" :disabled="saving" @click="openCreateTask(selected)"><Icon name="CalendarDays" :size="15" />创建定时任务</button><button :disabled="saving" @click="downloadSelected"><Icon name="Download" :size="15" />下载</button><button :disabled="saving" @click="operate('move', selected)">移动</button><button :disabled="saving" @click="operate('copy', selected)">复制</button><button class="danger-text" :disabled="saving" @click="operate('delete', selected)">删除</button><button @click="selected = []">取消选择</button></div><div v-if="operationErrors.length" class="operation-errors" role="alert"><div v-for="item in operationErrors" :key="item.path">{{ item.path }}：{{ item.error }}</div><button class="small-button" @click="operationErrors = []">关闭</button></div>
   <section class="card editor-layout" :class="{ 'workspace-fullscreen': fullScreen, 'drop-active': dropActive }" @dragenter="onDragEnter" @dragover="onDragOver" @dragleave="onDragLeave" @drop="onDrop"><div v-if="dropActive" class="drop-overlay"><div class="drop-card"><Icon name="Upload" :size="30" /><strong>释放以上传文件</strong><span>目标：{{ dropFolder || currentDirectory || '根目录' }} · 支持多文件</span></div></div><aside class="file-browser"><div class="search-input"><Icon name="Search" :size="16" /><input v-model="search" aria-label="搜索文件" placeholder="搜索文件与文件夹…" /></div><div class="file-browser-heading"><label class="inline-check"><input type="checkbox" aria-label="选择可见文件" :checked="selectable.length > 0 && selectable.every(file => selected.includes(file.path))" :indeterminate="selected.length > 0 && !selectable.every(file => selected.includes(file.path))" @change="selectAll" />{{ files.filter(file => file.isLeaf).length }} 文件</label><div class="actions"><button class="icon-button" aria-label="展开全部文件夹" title="展开全部" @click="expanded = new Set(directories.map(file => file.path))"><Icon name="FolderOpen" :size="15" /></button><button class="icon-button" aria-label="折叠全部文件夹" title="折叠全部" @click="expanded = new Set()"><Icon name="Folder" :size="15" /></button><button class="icon-button" aria-label="刷新文件" @click="action(load)"><Icon name="RefreshCw" :size="15" /></button></div></div>
-  <div class="file-tree" role="tree" aria-label="文件夹树"><div v-for="file in visible" :key="file.path" class="tree-row" :class="{ active: active === file.path, selected: selected.includes(file.path), 'drop-target': dropActive && dropFolder === file.path }" :style="{ paddingLeft: 8 + file.depth * 15 + 'px' }" :data-path="file.path" :data-leaf="file.isLeaf ? 'true' : 'false'" role="treeitem" :aria-level="file.depth + 1" :aria-expanded="file.isLeaf ? undefined : expanded.has(file.path) || !!search" :aria-selected="active === file.path"><input v-if="!file.builtin" v-model="selected" type="checkbox" :value="file.path" :aria-label="'选择文件 ' + file.path" /><span v-else class="builtin-file-marker" title="内置配置"><Icon name="LockKeyhole" :size="13" /></span><button class="tree-file-button" :title="file.path + (file.isLeaf ? ' · ' + bytes(file.size) : '')" @click="open(file)"><Icon :name="file.isLeaf ? 'FileCode2' : expanded.has(file.path) || search ? 'FolderOpen' : 'Folder'" :size="16" /><span>{{ file.name }}</span></button><button class="icon-button file-menu-trigger" :aria-label="'文件菜单 ' + file.path" aria-haspopup="menu" @click.stop="showMenu(file, $event)"><Icon name="MoreHorizontal" :size="16" /></button></div><p v-if="!visible.length" class="file-empty">{{ search ? '没有匹配的文件' : '暂无文件，可以创建文件夹或脚本。' }}</p></div></aside>
+  <div class="file-tree" role="tree" aria-label="文件夹树" @contextmenu="onTreeContextMenu"><div v-for="file in visible" :key="file.path" class="tree-row" :class="{ active: active === file.path, selected: selected.includes(file.path), 'drop-target': dropActive && dropFolder === file.path }" :style="{ paddingLeft: 8 + file.depth * 15 + 'px' }" :data-path="file.path" :data-leaf="file.isLeaf ? 'true' : 'false'" role="treeitem" :aria-level="file.depth + 1" :aria-expanded="file.isLeaf ? undefined : expanded.has(file.path) || !!search" :aria-selected="active === file.path" @contextmenu.prevent="showMenu(file, $event)"><input v-if="!file.builtin" v-model="selected" type="checkbox" :value="file.path" :aria-label="'选择文件 ' + file.path" /><span v-else class="builtin-file-marker" title="内置配置"><Icon name="LockKeyhole" :size="13" /></span><button class="tree-file-button" :title="file.path + (file.isLeaf ? ' · ' + bytes(file.size) : '')" @click="open(file)"><Icon :name="file.isLeaf ? 'FileCode2' : expanded.has(file.path) || search ? 'FolderOpen' : 'Folder'" :size="16" /><span>{{ file.name }}</span><span v-if="file.isLeaf && taskCounts[file.path]" class="task-count-badge" :title="'被 ' + taskCounts[file.path] + ' 个定时任务引用'">{{ taskCounts[file.path] }} 任务</span></button><button class="icon-button file-menu-trigger" :aria-label="'文件菜单 ' + file.path" aria-haspopup="menu" @click.stop="showMenu(file, $event)"><Icon name="MoreHorizontal" :size="16" /></button></div><p v-if="!visible.length" class="file-empty">{{ search ? '没有匹配的文件' : '暂无文件，可以创建文件夹或脚本。' }}</p></div></aside>
   <div class="editor-main"><div v-if="fullScreen" class="fullscreen-strip"><span>全屏工作区</span><button class="small-button" @click="fullScreen = false">退出全屏 · Esc</button></div><FileEditor v-if="active" :key="mode + active" ref="editor" :path="active" :kind="mode" @saved="load" @expand="fullScreen = !fullScreen" /><div v-else class="empty-state editor-empty"><div class="empty-icon"><Icon name="Code2" :size="34" /></div><h3>{{ mode === 'configs' ? '配置工作环境' : '选择一个脚本，开始编辑' }}</h3><p>{{ mode === 'configs' ? 'system.json 管理系统参数，notifications.json 可编辑原始通知配置，Shell 配置与前后置钩子在任务执行时生效。' : '支持文件夹树、多选、移动复制与创建定时任务。' }}</p><button class="button" @click="mode === 'configs' ? open(files.find(file => file.path === 'system.json')) : create('file')">{{ mode === 'configs' ? '打开系统配置' : '新建脚本' }}</button></div></div></section>
+  <Teleport to="body"><div v-if="taskModal" class="overlay" @mousedown.self="!taskSaving && (taskModal = null)"><section class="modal wide" role="dialog" aria-modal="true" aria-label="创建定时任务">
+    <header><div><span class="eyebrow">CABBAGE PANEL</span><h2>创建定时任务</h2></div><button class="icon-button" aria-label="关闭" :disabled="taskSaving" @click="taskModal = null"><Icon name="X" /></button></header>
+    <div class="form-body">
+      <div class="info-banner"><Icon name="Info" /><span>已按脚本自动填写：命令为 <code>task 脚本路径</code>，名称优先取脚本头部的 <code>new Env('名称')</code>，调度优先取头部 <code>cron</code> 注释，没有则默认每天 8 点。创建前可逐条修改，调度留空表示仅手动执行。</span></div>
+      <div v-for="row in taskModal" :key="row.path" class="task-create-row">
+        <div class="task-create-head"><code :title="row.path">{{ row.path }}</code><span v-if="!row.runnable" class="danger-text">非 .py/.js/.ts/.sh，task 可能无法直接运行</span></div>
+        <div class="task-create-fields">
+          <label class="field"><span>任务名称</span><input v-model="row.name" aria-label="任务名称" /></label>
+          <label class="field"><span>Cron 表达式</span><input v-model="row.schedule" aria-label="Cron 表达式" placeholder="0 8 * * *，留空仅手动" @blur="previewRowCron(row)" /><small v-if="row.cronText" :class="{ 'danger-text': row.cronInvalid }">{{ row.cronText }}</small></label>
+          <label class="field"><span>执行命令</span><input v-model="row.command" aria-label="执行命令" class="code" /></label>
+        </div>
+      </div>
+    </div>
+    <footer><button type="button" class="button" :disabled="taskSaving" @click="taskModal = null">取消</button><button class="button primary" :disabled="taskSaving" @click="submitCreateTask"><Icon :name="taskSaving ? 'LoaderCircle' : 'Check'" :class="{ spin: taskSaving }" />{{ taskSaving ? '正在创建' : '创建 ' + taskModal.length + ' 个任务' }}</button></footer>
+  </section></div></Teleport>
   <FormDialog v-if="modal" :title="titles[modal.type]" :fields="fields" :initial="modal.initial" :busy="saving" @close="modal = null" @submit="submit" />
-  <Teleport to="body"><div v-if="menu" class="file-context-menu" role="menu" :style="{ left: menu.left + 'px', top: menu.top + 'px' }"><button v-if="menu.file.isLeaf" role="menuitem" @click="open(menu.file); menu = null"><Icon name="Pencil" :size="15" />打开编辑</button><template v-else><button role="menuitem" @click="create('file', menu.file.path)"><Icon name="Plus" :size="15" />新建文件</button><button role="menuitem" @click="create('folder', menu.file.path)"><Icon name="FolderPlus" :size="15" />新建子文件夹</button></template><button v-if="menu.file.isLeaf" role="menuitem" @click="download(menu.file)"><Icon name="Download" :size="15" />下载文件</button><template v-if="!menu.file.builtin"><button role="menuitem" @click="operate('rename', [menu.file.path])"><Icon name="Pencil" :size="15" />重命名</button><button role="menuitem" @click="operate('move', [menu.file.path])"><Icon name="Move" :size="15" />移动</button><button role="menuitem" @click="operate('copy', [menu.file.path])"><Icon name="Copy" :size="15" />复制</button><button role="menuitem" class="danger-text" @click="operate('delete', [menu.file.path])"><Icon name="Trash2" :size="15" />删除</button></template></div></Teleport>
+  <Teleport to="body"><div v-if="menu" class="file-context-menu" role="menu" :style="{ left: menu.left + 'px', top: menu.top + 'px' }"><button v-if="menu.file.isLeaf" role="menuitem" @click="open(menu.file); menu = null"><Icon name="Pencil" :size="15" />打开编辑</button><template v-else><button role="menuitem" @click="create('file', menu.file.path)"><Icon name="Plus" :size="15" />新建文件</button><button role="menuitem" @click="create('folder', menu.file.path)"><Icon name="FolderPlus" :size="15" />新建子文件夹</button></template><button v-if="menu.file.isLeaf && mode === 'scripts'" role="menuitem" @click="openCreateTask([menu.file.path])"><Icon name="CalendarDays" :size="15" />创建定时任务</button><button v-if="menu.file.isLeaf" role="menuitem" @click="download(menu.file)"><Icon name="Download" :size="15" />下载文件</button><template v-if="!menu.file.builtin"><button role="menuitem" @click="operate('rename', [menu.file.path])"><Icon name="Pencil" :size="15" />重命名</button><button role="menuitem" @click="operate('move', [menu.file.path])"><Icon name="Move" :size="15" />移动</button><button role="menuitem" @click="operate('copy', [menu.file.path])"><Icon name="Copy" :size="15" />复制</button><button role="menuitem" class="danger-text" @click="operate('delete', [menu.file.path])"><Icon name="Trash2" :size="15" />删除</button></template></div></Teleport>
+<Teleport to="body"><div v-if="blankMenu" class="file-context-menu" role="menu" :style="{ left: blankMenu.left + 'px', top: blankMenu.top + 'px' }"><button role="menuitem" @click="create('file'); blankMenu = null"><Icon name="FilePlus" :size="15" />新建文件</button><button role="menuitem" @click="create('folder'); blankMenu = null"><Icon name="FolderPlus" :size="15" />新建文件夹</button><button role="menuitem" @click="create('upload'); blankMenu = null"><Icon name="Upload" :size="15" />从本地上传</button><button role="menuitem" @click="create('remote'); blankMenu = null"><Icon name="Link" :size="15" />从外链创建</button><button role="menuitem" @click="action(load); blankMenu = null"><Icon name="RefreshCw" :size="15" />刷新列表</button></div></Teleport>
 </template>

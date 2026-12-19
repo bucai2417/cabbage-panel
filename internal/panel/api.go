@@ -307,7 +307,11 @@ func envCompat(item Object) Object {
 }
 
 func (app *App) cronView(item Object) Object {
-	return cronCompat(app.engine.decorate("crons", item))
+	view := cronCompat(app.engine.decorate("crons", item))
+	if summary := app.lastErrorSummary("crons", integer(item["id"])); summary != "" {
+		view["lastError"] = summary
+	}
+	return view
 }
 
 // normalizeCronInput 接受青龙的 timeoutMs / allow_multiple_instances 写入字段，并忽略客户端回传的只读字段。
@@ -321,7 +325,7 @@ func normalizeCronInput(item Object) {
 	if value, found := item["allow_multiple_instances"]; found {
 		item["allowConcurrent"] = integer(value) == 1 || boolean(value)
 	}
-	for _, key := range []string{"_id", "saved", "pid", "log_path", "last_running_time", "last_execution_time", "nextRunTime", "nextRun", "lastRun", "lastFinish", "lastStatus", "duration", "runningCount", "status", "createdAt", "updatedAt", "queued_token", "timeoutMs", "allow_multiple_instances"} {
+	for _, key := range []string{"_id", "saved", "pid", "log_path", "last_running_time", "last_execution_time", "nextRunTime", "nextRun", "lastRun", "lastFinish", "lastStatus", "lastError", "duration", "runningCount", "status", "createdAt", "updatedAt", "queued_token", "timeoutMs", "allow_multiple_instances"} {
 		delete(item, key)
 	}
 }
@@ -343,6 +347,14 @@ func (app *App) recordsAPI(writer http.ResponseWriter, request *http.Request, ki
 		return
 	}
 	// 青龙 GET /crons/import：从 crontab 导入任务，面板没有系统 crontab，返回空结果。
+	if kind == "crons" && tail == "preview" && method == "POST" {
+		app.cronPreview(writer, request)
+		return
+	}
+	if kind == "subscriptions" && method == "POST" && strings.HasSuffix(tail, "/preview") {
+		app.subscriptionPreview(writer, request, integer(strings.TrimSuffix(tail, "/preview")))
+		return
+	}
 	if kind == "crons" && tail == "import" && method == "GET" {
 		ok(writer, []Object{})
 		return

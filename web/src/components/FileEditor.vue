@@ -27,6 +27,36 @@ async function stopRun() {
   } catch (error) { toast(error.message, 'error') } finally { stopping.value = false }
 }
 async function history() { await action(async () => { revisions.value = (await api('/' + props.kind + '/history?path=' + encodeURIComponent(props.path))).reverse(); preview.value = null }) }
+// 行级 diff：历史版本 -> 当前内容，LCS 对齐，+ 新增 / - 删除
+const diffLines = computed(() => {
+  if (!preview.value) return []
+  const oldLines = String(preview.value.content || '').split('\n')
+  const newLines = String(content.value || '').split('\n')
+  const m = oldLines.length, n = newLines.length
+  if (m * n > 400000) return [{ type: 'same', text: '文件较大，已跳过 diff，请用预览查看历史内容' }]
+  const dp = Array.from({ length: m + 1 }, () => new Uint32Array(n + 1))
+  for (let i = m - 1; i >= 0; i--) for (let j = n - 1; j >= 0; j--) dp[i][j] = oldLines[i] === newLines[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1])
+  const out = []
+  let i = 0, j = 0
+  while (i < m && j < n) {
+    if (oldLines[i] === newLines[j]) { out.push({ type: 'same', text: oldLines[i] }); i++; j++ }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { out.push({ type: 'del', text: oldLines[i] }); i++ }
+    else { out.push({ type: 'add', text: newLines[j] }); j++ }
+  }
+  while (i < m) out.push({ type: 'del', text: oldLines[i++] })
+  while (j < n) out.push({ type: 'add', text: newLines[j++] })
+  // 只保留变更行及前后 2 行上下文
+  const keep = new Set()
+  out.forEach((line, index) => { if (line.type !== 'same') for (let k = index - 2; k <= index + 2; k++) if (k >= 0 && k < out.length) keep.add(k) })
+  const result = []
+  let skipped = 0
+  out.forEach((line, index) => {
+    if (keep.has(index)) { if (skipped) { result.push({ type: 'skip', text: '… 省略 ' + skipped + ' 行未变化 …' }); skipped = 0 } result.push(line) }
+    else skipped++
+  })
+  if (skipped) result.push({ type: 'skip', text: '… 省略 ' + skipped + ' 行未变化 …' })
+  return result.length ? result : [{ type: 'same', text: '与当前内容完全一致' }]
+})
 async function viewRevision(item) { await action(async () => { preview.value = await api('/' + props.kind + '/history/detail?id=' + item.id) }) }
 async function restore(item) {
   if (!await confirmDialog({
@@ -65,7 +95,7 @@ defineExpose({ canLeave, save, dirty })
   <div class="file-editor-pane">
     <header class="editor-toolbar"><span><Icon name="FileCode2" :size="17" /><strong :title="path">{{ path }}</strong><i v-if="dirty" class="unsaved-dot" title="未保存" /></span><div class="actions"><button class="icon-button" aria-label="查看历史版本" title="历史版本" @click="history"><Icon name="History" :size="17" /></button><button v-if="task" class="small-button" @click="run = { taskId: task.id }">日志历史</button><button class="icon-button" aria-label="全屏编辑" title="全屏编辑" @click="$emit('expand')"><Icon name="Maximize2" :size="16" /></button><button v-if="kind === 'scripts'" class="button compact" :disabled="!loaded" @click="debug = true"><Icon name="Terminal" :size="15" />调试</button><button v-if="kind === 'scripts'" class="button compact" :disabled="!loaded || busy" @click="execute"><Icon name="Play" :size="15" />运行</button><button class="button primary compact" :disabled="!loaded || busy" @click="save"><Icon name="Save" :size="15" />{{ busy ? '保存中' : '保存' }}</button></div></header>
     <p v-if="kind === 'configs' && configHelp[path]" class="config-help">{{ configHelp[path] }}</p>
-    <div v-if="revisions" class="history-list"><div class="card-heading"><h3>保存历史 · {{ revisions.length }} 个版本</h3><button class="icon-button" aria-label="关闭历史版本" @click="revisions = null; preview = null"><Icon name="X" /></button></div><p v-if="!revisions.length" class="muted">修改并保存文件后会自动记录历史版本。</p><div v-for="item in revisions" :key="item.id"><span>{{ date(item.createdAt) }}</span><span class="actions"><button class="small-button" @click="viewRevision(item)">预览</button><button class="small-button" @click="restore(item)">恢复此版本</button></span></div><pre v-if="preview" class="revision-preview">{{ preview.content }}</pre></div>
+    <div v-if="revisions" class="history-list"><div class="card-heading"><h3>保存历史 · {{ revisions.length }} 个版本</h3><button class="icon-button" aria-label="关闭历史版本" @click="revisions = null; preview = null"><Icon name="X" /></button></div><p v-if="!revisions.length" class="muted">修改并保存文件后会自动记录历史版本。</p><div v-for="item in revisions" :key="item.id"><span>{{ date(item.createdAt) }}</span><span class="actions"><button class="small-button" @click="viewRevision(item)">对比当前</button><button class="small-button" @click="restore(item)">恢复此版本</button></span></div><div v-if="preview" class="revision-diff"><div v-for="(line, index) in diffLines" :key="index" class="diff-line" :class="line.type"><span class="diff-sign">{{ line.type === 'add' ? '+' : line.type === 'del' ? '-' : ' ' }}</span>{{ line.text || ' ' }}</div></div></div>
     <CodeEditor v-if="loaded" :model-value="content" :filename="path" @update:model-value="changed" @save="save" />
     <div v-else class="empty-state"><p :class="loadingError ? 'inline-error' : 'muted'">{{ loadingError || '正在加载文件…' }}</p></div>
     <Teleport to="body"><LogPanel v-if="run" :run-id="run.id" :task-id="run.taskId" :title="task?.name || path" :stoppable="true" @status="runStatus = $event" @stop="stopRun" @close="closeRun" /><ScriptDebugDialog v-if="debug" :path="path" :content="content" @close="onDebugClose" @saved="onDebugSaved" /></Teleport>
