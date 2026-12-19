@@ -102,13 +102,26 @@ func newerVersion(candidate, current string) bool {
 	return false
 }
 
+// githubProxyURL 把 GitHub 地址交给管理员设置的加速代理。
+// 代理地址可含 {url} 占位符；不含时按「代理前缀 + 原地址」拼接。留空直连。
+func (app *App) githubProxyURL(address string) string {
+	proxy := strings.TrimSpace(app.store.setting("githubProxy", ""))
+	if proxy == "" {
+		return address
+	}
+	if strings.Contains(proxy, "{url}") {
+		return strings.ReplaceAll(proxy, "{url}", address)
+	}
+	return strings.TrimRight(proxy, "/") + "/" + address
+}
+
 func (app *App) latestRelease(ctx context.Context) (Release, error) {
 	var release Release
 	repo := app.store.setting("githubRepo", "")
 	if repo == "" {
 		return release, errors.New("请先设置 GitHub 仓库 owner/repo")
 	}
-	request, err := http.NewRequestWithContext(ctx, "GET", "https://api.github.com/repos/"+repo+"/releases/latest", nil)
+	request, err := http.NewRequestWithContext(ctx, "GET", app.githubProxyURL("https://api.github.com/repos/"+repo+"/releases/latest"), nil)
 	if err != nil {
 		return release, err
 	}
@@ -138,6 +151,7 @@ func releaseURL(release Release, name string) (string, error) {
 	return "", fmt.Errorf("Release 缺少 %s", name)
 }
 func (app *App) fetchBytes(ctx context.Context, address string, limit int64) ([]byte, error) {
+	address = app.githubProxyURL(address)
 	request, err := http.NewRequestWithContext(ctx, "GET", address, nil)
 	if err != nil {
 		return nil, err
@@ -162,6 +176,7 @@ func (app *App) fetchBytes(ctx context.Context, address string, limit int64) ([]
 
 // fetchBytesProgress 在下载过程中按块回调已接收字节与总长度，用于展示真实进度。
 func (app *App) fetchBytesProgress(ctx context.Context, address string, limit int64, onProgress func(received, total int64)) ([]byte, error) {
+	address = app.githubProxyURL(address)
 	request, err := http.NewRequestWithContext(ctx, "GET", address, nil)
 	if err != nil {
 		return nil, err
@@ -313,6 +328,8 @@ func (app *App) updateAPI(writer http.ResponseWriter, request *http.Request, tai
 }
 
 func (app *App) stageUpdate(ctx context.Context, writer io.Writer) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
+	defer cancel()
 	// 未嵌入发布公钥时默认拒绝更新，避免 HTTPS 下载的清单被篡改后直接执行任意二进制。
 	// 只有管理员显式开启 allowUnsignedUpdates 才退化为 SHA-256 校验。
 	var key ed25519.PublicKey
@@ -385,7 +402,8 @@ func (app *App) stageUpdate(ctx context.Context, writer io.Writer) error {
 				state.Total = 0
 				state.Percent = 0
 			})
-			data, err := app.fetchBytesProgress(ctx, address, 128<<20, func(received, total int64) {
+			part := filepath.Join(app.root, "updates", "cabbage.part")
+			if err := app.downloadWithRetry(ctx, app.githubProxyURL(address), part, 128<<20, func(received, total int64) {
 				app.reportUpdateProgress(func(state *UpdateProgress) {
 					state.Received = received
 					state.Total = total
@@ -393,18 +411,22 @@ func (app *App) stageUpdate(ctx context.Context, writer io.Writer) error {
 						state.Percent = int(received * 100 / total)
 					}
 				})
-			})
-			if err != nil {
+			}); err != nil {
 				return err
 			}
 			app.reportUpdateProgress(func(state *UpdateProgress) { state.Phase = "校验程序文件"; state.Percent = 100 })
-			digest := sha256.Sum256(data)
-			if !strings.EqualFold(hex.EncodeToString(digest[:]), asset.SHA256) {
-				return errors.New("程序 SHA-256 校验失败")
+			if err := verifyFileSHA256(part, asset.SHA256); err != nil {
+				_ = os.Remove(part)
+				return fmt.Errorf("程序 SHA-256 校验失败: %w", err)
+			}
+			data, err := os.ReadFile(part)
+			if err != nil {
+				return err
 			}
 			if err := atomicWrite(filepath.Join(app.root, "updates", "cabbage.next"), data); err != nil {
 				return err
 			}
+			_ = os.Remove(part)
 			if err := app.store.setSetting("stagedSHA256", asset.SHA256); err != nil {
 				return err
 			}

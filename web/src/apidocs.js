@@ -692,11 +692,11 @@ export const apiGroups = [
       {
         id: 'system-settings-get', method: 'GET', path: '/system/settings', tabs: apiOnly,
         summary: '读取系统设置', description: '与系统配置文件共用数据；signedUpdates 表示当前构建是否嵌入了发布公钥。',
-        response: { code: 200, data: { concurrency: '4', timeout: '3600', retentionDays: '30', githubRepo: 'bucai2417/cabbage-panel', webhookURL: '', notifyFailures: 'true', signedUpdates: false } },
+        response: { code: 200, data: { concurrency: '4', timeout: '3600', retentionDays: '30', githubRepo: 'bucai2417/cabbage-panel', githubProxy: '', webhookURL: '', notifyFailures: 'true', signedUpdates: false } },
       },
       {
         id: 'system-settings-put', method: 'PUT', path: '/system/settings', tabs: apiOnly,
-        summary: '保存系统设置', description: '支持部分更新：concurrency（1–32）/ timeout（1–604800 秒）/ retentionDays（1–3650）/ githubRepo / webhookURL / notifyFailures / npmMirror / pythonMirror / linuxMirror / pythonPath / pythonVersion / autoInstallDeps / autoBackupEnabled / autoBackupTime（HH:MM）/ autoBackupCleanupEnabled / autoBackupKeepDays（1–3650）/ autoBackupCleanupTime（HH:MM）/ allowUnsignedUpdates / ipLocationEnabled / ipLocationURL / trustedProxies / outboundAllowlist。镜像与归属地接口为 HTTP(S) URL，留空使用默认源；pythonPath 需为存在的文件，pythonVersion 形如 3.11；可信代理与黑名单会拒绝过宽网段和会封禁当前来源的条目。未知键会返回 400。',
+        summary: '保存系统设置', description: '支持部分更新：concurrency（1–32）/ timeout（1–604800 秒）/ retentionDays（1–3650）/ githubRepo / githubProxy / webhookURL / notifyFailures / npmMirror / pythonMirror / linuxMirror / pythonPath / pythonVersion / autoInstallDeps / autoBackupEnabled / autoBackupTime（HH:MM）/ autoBackupCleanupEnabled / autoBackupKeepDays（1–3650）/ autoBackupCleanupTime（HH:MM）/ allowUnsignedUpdates / ipLocationEnabled / ipLocationURL / trustedProxies / outboundAllowlist。镜像与归属地接口为 HTTP(S) URL，留空使用默认源；pythonPath 需为存在的文件，pythonVersion 形如 3.11；可信代理与黑名单会拒绝过宽网段和会封禁当前来源的条目。未知键会返回 400。',
         body: { concurrency: '8', timeout: '3600', retentionDays: '30', npmMirror: 'https://registry.npmmirror.com', pythonMirror: 'https://pypi.tuna.tsinghua.edu.cn/simple', linuxMirror: 'https://mirrors.tuna.tsinghua.edu.cn/ubuntu/', pythonPath: '', pythonVersion: '3.11' },
         response: { code: 200, data: null },
       },

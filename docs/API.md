@@ -129,7 +129,7 @@ JSON 使用 UTF-8。成功为 {code:200,data:...}，错误为对应 HTTP 状态�
 | GET /api/system/runtimes/progress | 运行时安装进度 |
 | GET /api/system/about | 关于页信息：version、commit、go、os、arch、platform、osName、hostname、kernel、restartMode、signedUpdates |
 | POST /api/system/restart | 重启面板服务（有任务运行时返回 409）；容器/systemd 下退出交由外部拉起，原生环境由看守脚本重新拉起 |
-| GET / PUT /api/system/settings | concurrency/timeout/retentionDays/githubRepo/webhookURL/notifyFailures/npmMirror/pythonMirror/linuxMirror/pythonPath/pythonVersion/runtimePythonMirror/runtimeNodeMirror/runtimeGitMirror/runtimeMambaMirror/runtimeMambaChannel/trustedProxies/outboundAllowlist |
+| GET / PUT /api/system/settings | concurrency/timeout/retentionDays/githubRepo/githubProxy/webhookURL/notifyFailures/npmMirror/pythonMirror/linuxMirror/pythonPath/pythonVersion/runtimePythonMirror/runtimeNodeMirror/runtimeGitMirror/runtimeMambaMirror/runtimeMambaChannel/trustedProxies/outboundAllowlist |
 | POST /api/system/python/rebuild | 用当前配置的 Python 重建 venv 并重装 Python 依赖；有任务运行时返回 409 |
 | GET / PUT / DELETE /api/user/ip-blacklist | IP 黑名单：GET 列表、PUT {ip} 添加、DELETE {ip} 移除；命中后无法登录 |
 | PUT /api/system/cleanup | 清理过期日志 |
@@ -150,7 +150,7 @@ JSON 使用 UTF-8。成功为 {code:200,data:...}，错误为对应 HTTP 状态�
 | POST /api/system/update/download | 后台下载验证，返回 runId |
 | POST /api/system/update/apply | 替换程序，返回 restartRequired=true |
 
-更新校验：构建嵌入了 Ed25519 发布公钥时强制校验清单签名；未嵌入公钥的构建退化为仅校验清单与程序的 SHA-256（依赖 GitHub HTTPS），并在进度信息中提示未签名。替换程序后按运行环境自动重启：Windows 使用 PowerShell 看守脚本（兼容中文路径），容器/systemd 退出交由外部拉起。
+更新校验：构建嵌入了 Ed25519 发布公钥时强制校验清单签名；未嵌入公钥的构建退化为仅校验清单与程序的 SHA-256（依赖 GitHub HTTPS），并在进度信息中提示未签名。设置 githubProxy 后，检查更新与下载请求经 GitHub 加速代理转发（支持 {url} 占位符或前缀拼接）；主程序下载落盘并支持 HTTP Range 断点续传。替换程序后按运行环境自动重启：Windows 使用 PowerShell 看守脚本（兼容中文路径），容器/systemd 退出交由外部拉起。
 | POST /mcp | JSON-RPC initialize/ping/tools/list/tools/call/resources/list/resources/read；35 个工具，资源 cabbage://api-docs、cabbage://script-rules |
 
 ## v1.1 扩展接口

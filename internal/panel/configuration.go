@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-var settingDefaults = map[string]string{"concurrency": "4", "timeout": "3600", "retentionDays": "30", "githubRepo": "bucai2417/cabbage-panel", "webhookURL": "", "notifyFailures": "true", "npmMirror": "", "pythonMirror": "", "linuxMirror": "", "pythonPath": "", "pythonVersion": "", "runtimePythonMirror": "", "runtimeNodeMirror": "", "runtimeGitMirror": "", "runtimeMambaMirror": "", "runtimeMambaChannel": "", "trustedProxies": "", "outboundAllowlist": "", "autoInstallDeps": "false", "allowUnsignedUpdates": "false", "ipLocationEnabled": "true", "ipLocationURL": "", "autoBackupEnabled": "false", "autoBackupTime": "03:00", "autoBackupCleanupEnabled": "true", "autoBackupKeepDays": "30", "autoBackupCleanupTime": "04:00"}
+var settingDefaults = map[string]string{"concurrency": "4", "timeout": "3600", "retentionDays": "30", "githubRepo": "bucai2417/cabbage-panel", "githubProxy": "", "webhookURL": "", "notifyFailures": "true", "npmMirror": "", "pythonMirror": "", "linuxMirror": "", "pythonPath": "", "pythonVersion": "", "runtimePythonMirror": "", "runtimeNodeMirror": "", "runtimeGitMirror": "", "runtimeMambaMirror": "", "runtimeMambaChannel": "", "trustedProxies": "", "outboundAllowlist": "", "autoInstallDeps": "false", "allowUnsignedUpdates": "false", "ipLocationEnabled": "true", "ipLocationURL": "", "autoBackupEnabled": "false", "autoBackupTime": "03:00", "autoBackupCleanupEnabled": "true", "autoBackupKeepDays": "30", "autoBackupCleanupTime": "04:00"}
 
 func (app *App) settings() Object {
 	result := Object{}
@@ -44,6 +44,13 @@ func (app *App) saveSettings(body Object) error {
 		case "githubRepo":
 			if text(value) != "" && !regexp.MustCompile("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$").MatchString(text(value)) {
 				return errors.New("仓库格式为 owner/repo")
+			}
+		case "githubProxy":
+			if proxy := strings.TrimSpace(text(value)); proxy != "" {
+				candidate := strings.ReplaceAll(proxy, "{url}", "https://github.com/example/repo")
+				if !validHTTP(candidate) {
+					return errors.New("GitHub 加速代理必须是无内嵌凭证的 HTTP(S) URL，可用 {url} 占位")
+				}
 			}
 		case "webhookURL":
 			if text(value) != "" && !validHTTP(text(value)) {

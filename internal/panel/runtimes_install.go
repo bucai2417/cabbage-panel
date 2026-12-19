@@ -354,13 +354,18 @@ func (app *App) downloadToFile(ctx context.Context, address, path string, limit,
 	if resume > 0 {
 		request.Header.Set("Range", "bytes="+strconv.FormatInt(resume, 10)+"-")
 	}
-	client := &http.Client{Transport: safeOutboundTransport(app.outboundAllowed)}
+	// 复用 app.client 的 Transport（含出站限制与测试替身），但不设总超时。
+	client := &http.Client{Transport: app.client.Transport, CheckRedirect: app.client.CheckRedirect}
 	response, err := client.Do(request)
 	if err != nil {
 		return err
 	}
 	defer response.Body.Close()
 	// 续传成功返回 206；服务器不支持 Range 时回退到整体重下（200）。
+	if response.StatusCode == http.StatusRequestedRangeNotSatisfiable && resume > 0 {
+		_ = os.Remove(path)
+		return errors.New("续传位置无效，已清除断点")
+	}
 	appendMode := resume > 0 && response.StatusCode == http.StatusPartialContent
 	if response.StatusCode != 200 && response.StatusCode != http.StatusPartialContent {
 		return fmt.Errorf("下载失败 HTTP %d", response.StatusCode)
@@ -391,13 +396,8 @@ func (app *App) downloadToFile(ctx context.Context, address, path string, limit,
 	if err != nil {
 		return err
 	}
-	success := false
-	defer func() {
-		file.Close()
-		if !success && !appendMode {
-			_ = os.Remove(path)
-		}
-	}()
+	// 中断时保留已写入的部分文件，下一次重试从文件大小处 Range 续传。
+	defer file.Close()
 	buffer := make([]byte, 64*1024)
 	received := resume
 	for {
@@ -427,7 +427,6 @@ func (app *App) downloadToFile(ctx context.Context, address, path string, limit,
 	if err := file.Close(); err != nil {
 		return err
 	}
-	success = true
 	return nil
 }
 
