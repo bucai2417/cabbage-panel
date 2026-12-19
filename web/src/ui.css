@@ -907,3 +907,44 @@ tbody tr{transition:background .15s}
 .folder-select select{border:0;background:transparent;padding:8px 0;font-size:12px;color:var(--ink);box-shadow:none;cursor:pointer}
 .folder-select select:focus{box-shadow:none}
 [data-theme="dark"] .folder-select{color:#5fd6a4}
+
+/* 日志高亮 / 任务卡片视图 / 存储与时间线 */
+.terminal mark{background:#f5b041;color:#3a2a00;border-radius:2px;padding:0 1px}
+.log-line.error{color:#ff8a80}
+.log-match-count{font-size:11px;color:var(--amber);font-weight:600}
+.task-list.card-view .task-list-header{display:none}
+.task-list.card-view{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:14px;background:transparent;border:0;box-shadow:none;padding:0}
+.task-list.card-view .task-row{flex-wrap:wrap;border:1px solid var(--border);border-left:4px solid var(--green-bright);border-radius:14px;background:var(--surface);padding:16px;box-shadow:var(--shadow-sm)}
+.task-list.card-view .task-row.disabled{border-left-color:#b9c4bd}
+.task-list.card-view .task-row.pinned:not(.disabled){border-left-color:#e8a91c}
+.task-list.card-view .task-time,.task-list.card-view .task-duration{display:none}
+.task-list.card-view .pagination,.task-list.card-view .empty-state{grid-column:1/-1}
+.storage-bars{padding:6px 22px 20px;display:flex;flex-direction:column;gap:11px}
+.storage-row{display:grid;grid-template-columns:52px 1fr 76px 58px;align-items:center;gap:10px;font-size:12px}
+.storage-track{height:10px;background:var(--surface-sunken);border-radius:99px;overflow:hidden}
+.storage-track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--green),var(--green-bright));transition:width .6s var(--ease)}
+.storage-row strong{text-align:right;color:var(--ink)}
+.storage-row small{color:var(--ink-muted)}
+.storage-top{border-top:1px dashed var(--border);padding-top:12px;display:flex;flex-direction:column;gap:7px}
+.storage-top p{font-size:12px;font-weight:600;color:var(--ink)}
+.storage-top>div{display:flex;justify-content:space-between;gap:12px;font-size:11px}
+.storage-top code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-muted)}
+.timeline{padding:4px 22px 18px;display:flex;flex-direction:column;gap:5px;max-height:340px;overflow:auto}
+.timeline-axis{display:flex;justify-content:space-between;font-size:10px;color:var(--ink-faint);padding-left:96px}
+.timeline-row{display:grid;grid-template-columns:88px 1fr;align-items:center;gap:8px;font-size:11px}
+.timeline-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-body)}
+.timeline-track{position:relative;height:12px;background:var(--surface-sunken);border-radius:4px;overflow:hidden}
+.timeline-track i{position:absolute;top:2px;height:8px;border-radius:3px;background:var(--green-bright);min-width:3px}
+.timeline-track i.failed,.timeline-track i.timeout,.timeline-track i.interrupted{background:var(--red)}
+.timeline-track i.running{background:var(--blue);animation:pulse-dot 1.8s infinite}
+.timeline-empty{padding:0 22px 20px}
+
+/* 置顶改主题色浅色版（覆盖金色版） */
+.task-row.pinned:not(.disabled),.env-table tbody tr.pinned:not(.row-disabled){
+  background:linear-gradient(90deg,var(--green-soft),var(--green-tint));box-shadow:inset 3px 0 0 var(--green-bright)}
+.task-row.pinned:not(.disabled) .pin-badge,.env-table tr.pinned:not(.row-disabled) .pin-badge{
+  background:var(--green);color:#fff;border-color:var(--green-strong)}
+.task-row.pinned:not(.disabled) .pin-badge svg,.env-table tr.pinned:not(.row-disabled) .pin-badge svg{color:#fff}
+.task-list.card-view .task-row.pinned:not(.disabled){border-left-color:var(--green)}
+[data-theme="dark"] .task-row.pinned:not(.disabled),[data-theme="dark"] .env-table tbody tr.pinned:not(.row-disabled){
+  background:linear-gradient(90deg,var(--green-soft),var(--green-tint))}

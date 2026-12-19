@@ -36,6 +36,14 @@ func (app *App) systemAPI(writer http.ResponseWriter, request *http.Request, tai
 		ok(writer, Object{"running": running, "queued": queued, "active": app.engine.active()})
 		return
 	}
+	if tail == "storage" && request.Method == "GET" {
+		app.storageStats(writer, request)
+		return
+	}
+	if tail == "timeline" && request.Method == "GET" {
+		app.runTimeline(writer, request)
+		return
+	}
 	if (tail == "" || tail == "stats") && request.Method == "GET" {
 		stats := Object{"version": app.version, "commit": app.commit, "uptime": int(time.Since(app.started).Seconds()), "platform": runtime.GOOS + "/" + runtime.GOARCH, "goVersion": runtime.Version(), "active": app.engine.active(), "mcp": "/mcp", "timezone": time.Now().Location().String()}
 		var tasks, today, success, failed, running, queued int
