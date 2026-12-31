@@ -582,8 +582,11 @@ func (app *App) environment() []string {
 		}
 		key := canonicalEnvKey(text(item["name"]))
 		value := text(item["value"])
-		if reservedEnvKeys[key] || value == "" {
-			values[key] = value
+		if reservedEnvKeys[key] {
+			continue
+		}
+		if value == "" {
+			values[key] = ""
 			continue
 		}
 		merged[key] = append(merged[key], value)
