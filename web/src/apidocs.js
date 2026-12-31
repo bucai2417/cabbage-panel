@@ -686,7 +686,7 @@ export const apiGroups = [
       },
       {
         id: 'system-browser', method: 'GET', path: '/system/browser', tabs: apiOnly,
-        summary: '内置浏览器状态', description: '返回内置浏览器的安装、运行、CDP 地址与同端口代理地址。可在「设置 → 运行环境」按需下载安装，启用后任务运行前自动就绪；脚本通过 RY_BROWSER / CABBAGE_BROWSER_CDP_URL 获取地址。',
+        summary: '内置浏览器状态', description: '返回内置浏览器的安装、运行、CDP 地址与同端口代理地址。可在「设置 → 运行环境」按需下载安装，启用后任务运行前自动就绪；任务自动获得 CDP 连接地址（CABBAGE_BROWSER_CDP_URL 等）。',
         response: { code: 200, data: { enabled: true, available: true, running: true, path: '/app/data/packages/browser/chrome-headless-shell', port: 16002, cdpUrl: 'http://127.0.0.1:16002', samePortCdpUrl: 'http://127.0.0.1:5700/cdp/<token>', profilePath: '/app/data/packages/browser-profile', installable: true, version: 'Google Chrome for Testing 159.0.8154.112', error: '', external: false, noSandbox: false, idleMinutes: 10 } },
       },
       {

@@ -115,7 +115,7 @@ Python 与 Node 的便携包覆盖 Windows / Linux / macOS 的 amd64 与 arm64�
 
 容器部署不支持就地安装运行时，请使用预装运行时的镜像；Linux 无内置资产时通过 apt/apk 安装系统包，macOS 通过 Homebrew。
 
-内置浏览器（可选）：同一页面可下载安装 Chrome for Testing 的 `chrome-headless-shell`（约 130 MB，SHA-256 校验、断点续传、解压到 `data/packages/browser`），开启后任务运行前自动就绪，仅绑定 `127.0.0.1:16002`，空闲自动退出；脚本通过 `RY_BROWSER` / `CABBAGE_BROWSER_CDP_URL` 连接，无需部署 Selenium 或 Xvfb。面板同端口提供 `/cdp/<token>` 代理；CDP 不对外开放端口，`--no-sandbox` 默认关闭。
+内置浏览器（可选）：同一页面可下载安装 Chrome for Testing 的 `chrome-headless-shell`（约 130 MB，SHA-256 校验、断点续传、解压到 `data/packages/browser`），开启后任务运行前自动就绪，仅绑定 `127.0.0.1:16002`，空闲自动退出；任务通过 `CABBAGE_BROWSER_CDP_URL` 等环境变量连接，无需部署 Selenium 或 Xvfb。面板同端口提供 `/cdp/<token>` 代理；CDP 不对外开放端口，`--no-sandbox` 默认关闭。
 
 ## 版本与发布
 

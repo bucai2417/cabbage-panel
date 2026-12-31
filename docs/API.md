@@ -231,7 +231,7 @@ Linux 无内置资产时通过 apt/apk/dnf/yum 安装系统包，macOS 通过 Ho
 
 `Browser` 不是默认运行时，不会在仪表盘提示缺失；在「设置 → 运行环境」点「下载安装浏览器」后可选启用。安装包为 Chrome for Testing 的 `chrome-headless-shell`（6 平台 zip，约 105–132 MB），解压到 `data/packages/browser`，校验与替换流程同上。
 
-启用后任务运行前会自动确保浏览器就绪（仅绑定 `127.0.0.1:<browserPort>`，默认 16002，空闲自动退出）；`GET /api/system/browser` 返回状态与 CDP 地址，`POST /api/system/browser/start|stop` 手动启停。面板同端口提供 `/cdp/<token>/` 反向代理并把 `webSocketDebuggerUrl` 改写为该路径，token 每次启动随机生成。脚本注入 `RY_BROWSER`、`CABBAGE_BROWSER_CDP_URL`、`CABBAGE_BROWSER_WS_URL`、`CABBAGE_CHROME`、`CABBAGE_BROWSER_PROFILE`；设置 `browserCDPURL` 可改用外部/sidecar 浏览器。CDP 无内建鉴权，不要绑定 `0.0.0.0` 或发布端口；`--no-sandbox` 默认关闭。
+启用后任务运行前会自动确保浏览器就绪（仅绑定 `127.0.0.1:<browserPort>`，默认 16002，空闲自动退出）；`GET /api/system/browser` 返回状态与 CDP 地址，`POST /api/system/browser/start|stop` 手动启停。面板同端口提供 `/cdp/<token>/` 反向代理并把 `webSocketDebuggerUrl` 改写为该路径，token 每次启动随机生成。任务注入 `CABBAGE_BROWSER_CDP_URL`、`CABBAGE_BROWSER_WS_URL`、`CABBAGE_CHROME`、`CABBAGE_BROWSER_PROFILE` 等 CDP 环境变量；设置 `browserCDPURL` 可改用外部/sidecar 浏览器。CDP 无内建鉴权，不要绑定 `0.0.0.0` 或发布端口；`--no-sandbox` 默认关闭。
 
 ## 依赖缺失自动安装
 

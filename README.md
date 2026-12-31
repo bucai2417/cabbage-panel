@@ -256,8 +256,8 @@ Python 解释器解析优先级：配置路径 → 便携运行时 → 配置版
 
 - 在「设置 → 运行环境 → 内置浏览器」点「下载安装浏览器」（约 130 MB 压缩包，下载支持断点续传与 SHA-256 校验，解压到 `data/packages/browser`），再开启「启用内置浏览器」。
 - 浏览器仅在任务运行前按需启动，绑定 `127.0.0.1:16002`（可配置 `browserPort`），空闲超时自动退出；面板在同一 `:5700` 端口还提供带随机 token 的 `/cdp/<token>` 代理，供只转发面板端口的场景使用。
-- 脚本自动获得 `RY_BROWSER`（默认 `http://127.0.0.1:16002`，兼容雨云等脚本）、`CABBAGE_BROWSER_CDP_URL`、`CABBAGE_BROWSER_WS_URL`、`CABBAGE_CHROME`、`CABBAGE_BROWSER_PROFILE` 环境变量；也可填 `browserPath` 使用已有 `chrome-headless-shell`，或填 `browserCDPURL` 接入外部/sidecar CDP 地址。
-- 例如 `node yuyun.js --selftest` 可直接复用 `RY_BROWSER`；普通 Playwright / Puppeteer 脚本可用 `connect_over_cdp(os.environ['CABBAGE_BROWSER_CDP_URL'])` 或 `puppeteer.connect({ browserURL: process.env.CABBAGE_BROWSER_CDP_URL })`。
+- 脚本自动获得 `CABBAGE_BROWSER_CDP_URL`（默认 `http://127.0.0.1:16002`）、`CABBAGE_BROWSER_WS_URL`、`CABBAGE_CHROME`、`CABBAGE_BROWSER_PROFILE` 等 CDP 环境变量；也可填 `browserPath` 使用已有 `chrome-headless-shell`，或填 `browserCDPURL` 接入外部/sidecar CDP 地址。
+- 例如 Playwright / Puppeteer 脚本可用 `connect_over_cdp(os.environ['CABBAGE_BROWSER_CDP_URL'])` 或 `puppeteer.connect({ browserURL: process.env.CABBAGE_BROWSER_CDP_URL })`。
 - 安全：CDP 无内建鉴权，默认只绑定回环地址、不发布 16002 端口；`--no-sandbox` 默认关闭，仅在沙箱无法启动且只运行可信脚本时手动开启。容器部署无法就地下载，可选外部 CDP 地址（如独立 compose sidecar，同样不要发布到公网）。
 
 ## 脚本与任务
