@@ -298,6 +298,50 @@ func TestUTF8ScriptsAndEnvironment(test *testing.T) {
 	}
 }
 
+func TestDuplicateEnvMerge(test *testing.T) {
+	panel := setupPanel(test)
+	created := panel.data(test, "POST", "/api/envs", []Object{
+		{"name": "COOKIE", "value": "a=1"},
+		{"name": "COOKIE", "value": "b=2"},
+		{"name": "COOKIE", "value": "c=3"},
+		{"name": "PYTHONPATH", "value": "one"},
+		{"name": "PYTHONPATH", "value": "two"},
+		{"name": "PATH", "value": "one"},
+		{"name": "PATH", "value": "two"},
+		{"name": canonicalEnvKey("path"), "value": "three"},
+	}).([]any)
+	ids := make([]int64, len(created))
+	for index, row := range created {
+		ids[index] = integer(row.(map[string]any)["id"])
+	}
+	panel.data(test, "POST", "/api/scripts", Object{"filename": "打印.py", "content": "import os\nprint('COOKIE=' + os.environ['COOKIE'])\n"})
+	taskID := panel.task(test, "打印.py", "task 打印.py", nil)
+	runAndCheck := func(want string) {
+		test.Helper()
+		result := panel.finished(test, panel.run(test, taskID))
+		if result["status"] != "success" || !strings.Contains(text(result["content"]), "COOKIE="+want) {
+			test.Fatalf("want COOKIE=%s, got %v", want, result)
+		}
+	}
+	runAndCheck("a=1&b=2&c=3")
+
+	values := map[string]string{}
+	for _, entry := range panel.app.environment() {
+		pair := strings.SplitN(entry, "=", 2)
+		if len(pair) == 2 {
+			values[pair[0]] = pair[1]
+		}
+	}
+	if strings.Contains(values["PYTHONPATH"], "&") || strings.Contains(values["PATH"], "&") {
+		test.Fatalf("reserved env keys must not be merged: PYTHONPATH=%q PATH=%q", values["PYTHONPATH"], values["PATH"])
+	}
+
+	panel.data(test, "PUT", "/api/envs/pin", []int64{ids[2]})
+	runAndCheck("c=3&a=1&b=2")
+	panel.data(test, "PUT", "/api/envs/disable", []int64{ids[1]})
+	runAndCheck("c=3&a=1")
+}
+
 func TestConcurrencyCancellationAndTimeout(test *testing.T) {
 	panel := setupPanel(test)
 	panel.data(test, "PUT", "/api/system/settings", Object{"concurrency": "2"})

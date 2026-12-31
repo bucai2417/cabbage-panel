@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-14T18:22:58.997Z",
+  "generatedAt": "2026-12-31T18:03:38.215Z",
   "groups": [
     {
       "id": "auth",
@@ -885,7 +885,7 @@
       "id": "envs",
       "label": "环境变量",
       "icon": "KeyRound",
-      "intro": "变量在任务运行时注入进程；同名变量按排序靠后的启用值覆盖。status：0 启用、1 停用。对齐青龙 Env 模型：对象只有数字 id，没有 _id。应用需要 envs 权限。",
+      "intro": "变量在任务运行时注入进程；同名启用变量按列表顺序用 & 拼接。status：0 启用、1 停用。对齐青龙 Env 模型：对象只有数字 id，没有 _id。应用需要 envs 权限。",
       "endpoints": [
         {
           "id": "envs-list",
@@ -1518,7 +1518,7 @@
             "api"
           ],
           "summary": "下载远程脚本",
-          "description": "从 HTTP(S) URL 拉取脚本保存到脚本目录。",
+          "description": "从 HTTP(S) URL 拉取脚本保存到脚本目录。GitHub blob 页面链接会自动转为 raw 原始文件链接；转换后仍返回网页则报错。",
           "body": {
             "url": "https://example.com/hello.py",
             "filename": "hello.py",
@@ -2159,7 +2159,7 @@
       "id": "subscriptions",
       "label": "订阅同步",
       "icon": "GitBranch",
-      "intro": "订阅 HTTP(S) Git 仓库或单文件。type 取 git-repo、file；alias 只能包含字母、数字、下划线和连字符。开启 autoAddCron 后扫描脚本前 50 行注释中的 cron 声明，只有本次新增的脚本才自动创建任务，已有脚本不再自动建任务；任务名优先取 new Env 里的名称，没有则用脚本文件名；new Env 不会自动创建环境变量。",
+      "intro": "订阅 HTTP(S) Git 仓库或单文件。type 取 git-repo、file；alias 只能包含字母、数字、下划线和连字符。file 类型支持 GitHub blob 页面链接，会自动转为 raw 链接；git-repo 类型需填仓库地址。开启 autoAddCron 后扫描脚本前 50 行注释中的 cron 声明，只有本次新增的脚本才自动创建任务，已有脚本不再自动建任务；任务名优先取 new Env 里的名称，没有则用脚本文件名；new Env 不会自动创建环境变量。",
       "endpoints": [
         {
           "id": "subs-list",
@@ -2705,6 +2705,53 @@
           }
         },
         {
+          "id": "system-browser",
+          "method": "GET",
+          "path": "/system/browser",
+          "tabs": [
+            "api"
+          ],
+          "summary": "内置浏览器状态",
+          "description": "返回内置浏览器的安装、运行、CDP 地址与同端口代理地址。可在「设置 → 运行环境」按需下载安装，启用后任务运行前自动就绪；脚本通过 RY_BROWSER / CABBAGE_BROWSER_CDP_URL 获取地址。",
+          "response": {
+            "code": 200,
+            "data": {
+              "enabled": true,
+              "available": true,
+              "running": true,
+              "path": "/app/data/packages/browser/chrome-headless-shell",
+              "port": 16002,
+              "cdpUrl": "http://127.0.0.1:16002",
+              "samePortCdpUrl": "http://127.0.0.1:5700/cdp/<token>",
+              "profilePath": "/app/data/packages/browser-profile",
+              "installable": true,
+              "version": "Google Chrome for Testing 159.0.8154.112",
+              "error": "",
+              "external": false,
+              "noSandbox": false,
+              "idleMinutes": 10
+            }
+          }
+        },
+        {
+          "id": "system-browser-control",
+          "method": "POST",
+          "path": "/system/browser/start|stop",
+          "tabs": [
+            "api"
+          ],
+          "summary": "启动或停止内置浏览器",
+          "description": "按路径显式启动或停止面板托管的 CDP 浏览器；配置外部 browserCDPURL 时不托管本地进程。",
+          "response": {
+            "code": 200,
+            "data": {
+              "enabled": true,
+              "running": true,
+              "cdpUrl": "http://127.0.0.1:16002"
+            }
+          }
+        },
+        {
           "id": "system-config-get",
           "method": "GET",
           "path": "/system/config",
@@ -2744,6 +2791,7 @@
               "timeout": "3600",
               "retentionDays": "30",
               "githubRepo": "bucai2417/cabbage-panel",
+              "githubProxy": "",
               "webhookURL": "",
               "notifyFailures": "true",
               "signedUpdates": false
@@ -2758,7 +2806,7 @@
             "api"
           ],
           "summary": "保存系统设置",
-          "description": "支持部分更新：concurrency（1–32）/ timeout（1–604800 秒）/ retentionDays（1–3650）/ githubRepo / githubProxy / webhookURL / notifyFailures / npmMirror / pythonMirror / linuxMirror / pythonPath / pythonVersion / autoInstallDeps / autoBackupEnabled / autoBackupTime（HH:MM）/ autoBackupCleanupEnabled / autoBackupKeepDays（1–3650）/ autoBackupCleanupTime（HH:MM）/ allowUnsignedUpdates / ipLocationEnabled / ipLocationURL / trustedProxies / outboundAllowlist。镜像与归属地接口为 HTTP(S) URL，留空使用默认源；pythonPath 需为存在的文件，pythonVersion 形如 3.11；可信代理与黑名单会拒绝过宽网段和会封禁当前来源的条目。未知键会返回 400。",
+          "description": "支持部分更新：concurrency（1–32）/ timeout（1–604800 秒）/ retentionDays（1–3650）/ githubRepo / githubProxy / webhookURL / notifyFailures / npmMirror / pythonMirror / linuxMirror / pythonPath / pythonVersion / autoInstallDeps / autoBackupEnabled / autoBackupTime（HH:MM）/ autoBackupCleanupEnabled / autoBackupKeepDays（1–3650）/ autoBackupCleanupTime（HH:MM）/ allowUnsignedUpdates / ipLocationEnabled / ipLocationURL / trustedProxies / outboundAllowlist / browserEnabled / browserPort（1–65535）/ browserIdleMinutes（0–1440）/ browserNoSandbox / browserCDPURL / browserPath / runtimeBrowserMirror。镜像与归属地接口为 HTTP(S) URL，留空使用默认源；pythonPath 与 browserPath 需为存在的文件，pythonVersion 形如 3.11；可信代理与黑名单会拒绝过宽网段和会封禁当前来源的条目。未知键会返回 400。",
           "body": {
             "concurrency": "8",
             "timeout": "3600",

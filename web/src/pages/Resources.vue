@@ -230,7 +230,7 @@ async function bulk(operation) {
 }
 const fields = computed(() => props.kind === 'envs' ? [
   { key: 'name', label: '变量名称', required: true, placeholder: 'MY_TOKEN' },
-  { key: 'value', label: '变量值', type: 'textarea', required: true, rows: 4, hint: '仅启用的变量会注入脚本进程；同名变量按排序靠后的值生效。' },
+  { key: 'value', label: '变量值', type: 'textarea', required: true, rows: 4, hint: '仅启用的变量会注入脚本进程；同名启用变量按列表顺序用 & 拼接。' },
   { key: 'remarks', label: '备注', placeholder: '这个变量用于…' },
 ] : props.kind === 'dependencies' ? [
   { key: 'name', label: '包名称', required: true, placeholder: category.value === 1 ? 'requests==2.32.5' : category.value === 0 ? 'axios@1.12.2' : 'curl', hint: '每次添加一个包。提交后将异步安装，可查看安装日志。' },

@@ -99,6 +99,10 @@ func (app *App) systemAPI(writer http.ResponseWriter, request *http.Request, tai
 		app.runtimeProgressAPI(writer, request)
 		return
 	}
+	if tail == "browser" && request.Method == "GET" {
+		ok(writer, app.browserStatus())
+		return
+	}
 	// 关于页：运行环境信息与面板重启。
 	if tail == "about" && request.Method == "GET" {
 		ok(writer, app.aboutInfo())

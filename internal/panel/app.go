@@ -43,6 +43,7 @@ type App struct {
 	started                                    time.Time
 	updateMu                                   sync.Mutex
 	updateState                                UpdateProgress
+	browser                                    browserManager
 	runtimeMu                                  sync.Mutex
 	runtimeState                               RuntimeProgress
 	autoBackupMu                               sync.Mutex
@@ -74,6 +75,7 @@ func New(root, version, commit, updateKey string) (*App, error) {
 	app.tokens = cipherSet
 	app.client = newOutboundClient(app.outboundAllowed, 45*time.Second)
 	app.helperKey = randomToken()
+	app.browser.token = randomToken()
 	for _, dir := range []string{"scripts", "logs", "config", "backups", "repos", "packages", "bin", "updates", "debug"} {
 		if err := os.MkdirAll(filepath.Join(absolute, dir), 0700); err != nil {
 			store.close()
@@ -127,7 +129,12 @@ func New(root, version, commit, updateKey string) (*App, error) {
 	return app, nil
 }
 
-func (app *App) Close() { app.stopAutoBackup(); app.engine.close(); app.store.close() }
+func (app *App) Close() {
+	app.stopAutoBackup()
+	app.engine.close()
+	app.browserStop()
+	app.store.close()
+}
 
 // RequestShutdown 请求优雅停止 HTTP 服务；由更新流程在替换程序后调用。
 func (app *App) RequestShutdown() {
@@ -298,6 +305,10 @@ func (app *App) Handler() http.Handler {
 			ok(writer, Object{"status": "ok"})
 			return
 		}
+		if strings.HasPrefix(path, "/cdp/") {
+			app.browserCDPProxy(writer, request, strings.TrimPrefix(path, "/cdp/"))
+			return
+		}
 		if path == "/mcp" || strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/open/") {
 			writer.Header().Set("Cache-Control", "no-store")
 			if origin := request.Header.Get("Origin"); origin != "" {
@@ -350,6 +361,11 @@ func (app *App) Handler() http.Handler {
 			// 安装运行时会替换 data/packages/runtime，同样需要独占写锁。
 			if apiPath == "/system/runtimes/install" {
 				app.runtimeInstallAPI(writer, request)
+				return
+			}
+			// 浏览器启停需要持有/释放浏览器进程锁，放在 gate 读锁之前。
+			if apiPath == "/system/browser/start" || apiPath == "/system/browser/stop" {
+				app.browserControlAPI(writer, request, apiPath)
 				return
 			}
 			app.gate.RLock()

@@ -250,6 +250,16 @@ gunzip -c cabbage-panel.tar.gz | docker load
 
 Python 解释器解析优先级：配置路径 → 便携运行时 → 配置版本号 → 系统自动检测。已有 venv 时优先使用 venv 内的解释器。
 
+## 内置浏览器（CDP）
+
+需要浏览器自动化或人机验证的脚本可直接使用面板内置浏览器，**无需部署 Selenium、Xvfb 或外部服务**：
+
+- 在「设置 → 运行环境 → 内置浏览器」点「下载安装浏览器」（约 130 MB 压缩包，下载支持断点续传与 SHA-256 校验，解压到 `data/packages/browser`），再开启「启用内置浏览器」。
+- 浏览器仅在任务运行前按需启动，绑定 `127.0.0.1:16002`（可配置 `browserPort`），空闲超时自动退出；面板在同一 `:5700` 端口还提供带随机 token 的 `/cdp/<token>` 代理，供只转发面板端口的场景使用。
+- 脚本自动获得 `RY_BROWSER`（默认 `http://127.0.0.1:16002`，兼容雨云等脚本）、`CABBAGE_BROWSER_CDP_URL`、`CABBAGE_BROWSER_WS_URL`、`CABBAGE_CHROME`、`CABBAGE_BROWSER_PROFILE` 环境变量；也可填 `browserPath` 使用已有 `chrome-headless-shell`，或填 `browserCDPURL` 接入外部/sidecar CDP 地址。
+- 例如 `node yuyun.js --selftest` 可直接复用 `RY_BROWSER`；普通 Playwright / Puppeteer 脚本可用 `connect_over_cdp(os.environ['CABBAGE_BROWSER_CDP_URL'])` 或 `puppeteer.connect({ browserURL: process.env.CABBAGE_BROWSER_CDP_URL })`。
+- 安全：CDP 无内建鉴权，默认只绑定回环地址、不发布 16002 端口；`--no-sandbox` 默认关闭，仅在沙箱无法启动且只运行可信脚本时手动开启。容器部署无法就地下载，可选外部 CDP 地址（如独立 compose sidecar，同样不要发布到公网）。
+
 ## 脚本与任务
 
 在脚本管理保存 `hello.py`：
@@ -262,11 +272,11 @@ print(os.environ.get("MY_SETTING", "未配置"))
 
 任务命令填 `task hello.py`，每日 08:00 执行填 `0 8 * * *`。统一用 `task` 前缀，按后缀自动选择解释器：`task a.py` / `task a.js` / `task a.ts` / `task a.sh`。也支持任意 Shell 命令。工作目录是数据目录中的 `scripts`。
 
-需要按账号并发时用 `task a.js conc COOKIE`（把变量按 `&` 拆分逐个并发），或 `task a.js desi COOKIE 1 3`（只跑第 1、3 个账号）。
+需要按账号并发时用 `task a.js conc COOKIE`（把变量按 `&` 拆分逐个并发），或 `task a.js desi COOKIE 1 3`（只跑第 1、3 个账号）。多条同名启用变量会按界面顺序用 `&` 合并成一个值，供脚本读取与 `conc` / `desi` 拆分。
 
 HTTP 请求立即返回 `runId`，后台队列执行，结果从日志查询。非零退出码标记 failed，超时标记 timeout，停止标记 cancelled，重启前未完成的执行标记 interrupted，不自动重放。
 
-同名环境变量按顺序靠后的启用值覆盖，不自动拼接 Cookie。脚本可以创建文件、访问网络和启动进程，仅运行可信脚本。并发限制不是操作系统沙箱，多租户隔离需要独立容器。
+同名环境变量按界面顺序用 `&` 拼接后注入，不再只保留最后一条。脚本可以创建文件、访问网络和启动进程，仅运行可信脚本。并发限制不是操作系统沙箱，多租户隔离需要独立容器。
 
 ## MCP 与开放接口
 

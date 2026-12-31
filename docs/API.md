@@ -101,7 +101,7 @@ JSON 使用 UTF-8。成功为 {code:200,data:...}，错误为对应 HTTP 状态�
 
 序号支持单个（`1 3`）与范围（`1-3`、`1~3`、`1_3`），会去重保序。序号是 task 自身的参数，不会传给脚本。
 
-例如环境变量 `COOKIE` 的值为 `a&b&c`：
+例如环境变量 `COOKIE` 的值为 `a&b&c`，或创建了三条同名启用变量 `COOKIE=a`、`COOKIE=b`、`COOKIE=c`（按列表顺序合并为 `a&b&c`）：
 
 - `task demo.js conc COOKIE` — 三个账号并发跑
 - `task demo.js conc COOKIE 1 3` — 只跑第 1、3 个账号，并发
@@ -205,7 +205,7 @@ GET /crons 默认把启用任务排在禁用任务前，组内置顶优先，其
 
 | 接口 | 说明 |
 | --- | --- |
-| POST /api/system/runtimes/install | `{name}`，name 取 `Python` / `Node.js` / `Git`；后台下载安装，立即返回 `{started:true}`；容器内、有任务运行中、已有安装进行中均返回 409 |
+| POST /api/system/runtimes/install | `{name}`，name 取 `Python` / `Node.js` / `Git` / `Browser`；后台下载安装，立即返回 `{started:true}`；容器内、有任务运行中、已有安装进行中均返回 409 |
 | GET /api/system/runtimes/progress | 安装进度：`running`、`done`、`runtime`、`phase`、`received`、`total`、`percent`、`message`、`error` |
 
 安装流程：下载便携包 → 用内置 SHA-256 校验 → 安全解压（拒绝路径穿越、符号链接与硬链接）→ 持有独占锁原子替换 `data/packages/runtime/<name>`，失败回滚旧目录。Python 安装成功后若尚无 venv 会自动创建；创建失败只记警告，不判整个安装失败。
@@ -219,12 +219,19 @@ GET /crons 默认把启用任务排在禁用任务前，组内置顶优先，其
 | runtimeGitMirror | npmmirror `git-for-windows`（Windows MinGit） |
 | runtimeMambaMirror | GitHub `mamba-org/micromamba-releases`（Linux/macOS 装 Git） |
 | runtimeMambaChannel | 空表示 `conda-forge`，可填国内 conda 镜像 URL |
+| runtimeBrowserMirror | npmmirror `chrome-for-testing`（`chrome-headless-shell`） |
 
 默认源统一走 npmmirror（国内可达，字节与 GitHub 上游一致，指纹已核对）；可在设置页改回 GitHub 或其他镜像。下载支持 HTTP Range 续传与自动重试，避免大包在弱网中途断开。
 
 平台覆盖：Python 与 Node 在 `windows/linux/darwin` × `amd64/arm64` 六个组合都有便携包。Git 在 Windows 用 MinGit；在 Linux / macOS 下载 micromamba（约 7–9 MB）后执行 `micromamba create -p data/packages/runtime/Git git=2.56.1`，把 Git 装进隔离前缀，无需 root、不写系统目录，但会一并拉取 conda-forge 依赖。容器环境不就地安装。
 
 Linux 无内置资产时通过 apt/apk/dnf/yum 安装系统包，macOS 通过 Homebrew；两者都需要相应权限。容器环境不就地安装，请改用预装运行时的镜像。
+
+### 内置浏览器（CDP）
+
+`Browser` 不是默认运行时，不会在仪表盘提示缺失；在「设置 → 运行环境」点「下载安装浏览器」后可选启用。安装包为 Chrome for Testing 的 `chrome-headless-shell`（6 平台 zip，约 105–132 MB），解压到 `data/packages/browser`，校验与替换流程同上。
+
+启用后任务运行前会自动确保浏览器就绪（仅绑定 `127.0.0.1:<browserPort>`，默认 16002，空闲自动退出）；`GET /api/system/browser` 返回状态与 CDP 地址，`POST /api/system/browser/start|stop` 手动启停。面板同端口提供 `/cdp/<token>/` 反向代理并把 `webSocketDebuggerUrl` 改写为该路径，token 每次启动随机生成。脚本注入 `RY_BROWSER`、`CABBAGE_BROWSER_CDP_URL`、`CABBAGE_BROWSER_WS_URL`、`CABBAGE_CHROME`、`CABBAGE_BROWSER_PROFILE`；设置 `browserCDPURL` 可改用外部/sidecar 浏览器。CDP 无内建鉴权，不要绑定 `0.0.0.0` 或发布端口；`--no-sandbox` 默认关闭。
 
 ## 依赖缺失自动安装
 

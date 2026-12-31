@@ -535,26 +535,61 @@ func findShell() string {
 	return "bash"
 }
 
+func canonicalEnvKey(key string) string {
+	if runtime.GOOS == "windows" && strings.EqualFold(key, "PATH") {
+		return "PATH"
+	}
+	return key
+}
+
+var reservedEnvKeys = map[string]bool{
+	"PYTHONIOENCODING": true, "PYTHONUTF8": true, "PYTHONUNBUFFERED": true,
+	"CABBAGE_DATA": true, "PYTHONPATH": true, "NODE_PATH": true,
+	"CABBAGE_NOTIFY_URL": true, "CABBAGE_NOTIFY_TOKEN": true, "PATH": true,
+	"CABBAGE_PYTHON": true, "CABBAGE_SHELL": true, "GIT_TERMINAL_PROMPT": true,
+	"RY_BROWSER": true, "CABBAGE_BROWSER_CDP_URL": true, "CABBAGE_BROWSER_WS_URL": true,
+	"CABBAGE_CHROME": true, "CABBAGE_BROWSER_PROFILE": true,
+}
+
 func (app *App) environment() []string {
 	values := map[string]string{}
 	for _, entry := range os.Environ() {
 		pair := strings.SplitN(entry, "=", 2)
 		if len(pair) == 2 {
-			key := pair[0]
-			if runtime.GOOS == "windows" && strings.EqualFold(key, "PATH") {
-				key = "PATH"
-			}
-			values[key] = pair[1]
+			values[canonicalEnvKey(pair[0])] = pair[1]
 		}
 	}
 	items, _ := app.store.list("envs")
 	sort.SliceStable(items, func(left, right int) bool {
-		return integer(items[left]["position"]) < integer(items[right]["position"])
-	})
-	for _, item := range items {
-		if integer(item["status"]) == 0 {
-			values[text(item["name"])] = text(item["value"])
+		if (integer(items[left]["status"]) == 0) != (integer(items[right]["status"]) == 0) {
+			return integer(items[left]["status"]) == 0
 		}
+		if integer(items[left]["isPinned"]) != integer(items[right]["isPinned"]) {
+			return integer(items[left]["isPinned"]) > integer(items[right]["isPinned"])
+		}
+		if integer(items[left]["position"]) != integer(items[right]["position"]) {
+			return integer(items[left]["position"]) < integer(items[right]["position"])
+		}
+		if text(items[left]["createdAt"]) != text(items[right]["createdAt"]) {
+			return text(items[left]["createdAt"]) < text(items[right]["createdAt"])
+		}
+		return integer(items[left]["id"]) < integer(items[right]["id"])
+	})
+	merged := map[string][]string{}
+	for _, item := range items {
+		if integer(item["status"]) != 0 {
+			continue
+		}
+		key := canonicalEnvKey(text(item["name"]))
+		value := text(item["value"])
+		if reservedEnvKeys[key] || value == "" {
+			values[key] = value
+			continue
+		}
+		merged[key] = append(merged[key], value)
+	}
+	for key, parts := range merged {
+		values[key] = strings.Join(parts, "&")
 	}
 	values["PYTHONIOENCODING"] = "utf-8"
 	values["PYTHONUTF8"] = "1"
@@ -585,6 +620,16 @@ func (app *App) environment() []string {
 		values["PATH"] = filepath.Dir(base) + string(os.PathListSeparator) + values["PATH"]
 	}
 	values["GIT_TERMINAL_PROMPT"] = "0"
+	localBrowser := app.browserLocalURL()
+	values["RY_BROWSER"] = localBrowser
+	values["CABBAGE_BROWSER_CDP_URL"] = localBrowser
+	if samePort := app.samePortCdpBase(); samePort != "" {
+		values["CABBAGE_BROWSER_WS_URL"] = samePort + "/json/version"
+	}
+	if binary := app.browserBinary(); binary != "" {
+		values["CABBAGE_CHROME"] = filepath.ToSlash(binary)
+	}
+	values["CABBAGE_BROWSER_PROFILE"] = app.browserProfileDir()
 	result := []string{}
 	for key, value := range values {
 		result = append(result, key+"="+value)
@@ -653,6 +698,11 @@ func (app *App) runTask(ctx context.Context, item Object, command string, writer
 		builder.WriteString("if [ -f \"$CABBAGE_DATA/config/task_after.sh\" ]; then . \"$CABBAGE_DATA/config/task_after.sh\"; fi\n")
 	}
 	builder.WriteString("exit $cabbage_exit")
+	if app.browserEnabled() && app.browserExternalURL() == "" {
+		if err := app.browserEnsure(ctx); err != nil {
+			app.appendSystemLog("warn", "[browser] 任务执行前浏览器未就绪: "+err.Error())
+		}
+	}
 	return app.processWithStdin(ctx, workDir, writer, job, app.shell(), "-c", builder.String())
 }
 func (app *App) installHelpers() error {
@@ -772,9 +822,26 @@ expand_indexes() {
 # 读取变量并按 & 拆分成分行列表。
 split_env() {
   local name="$1"
-  local value
-  value="$(eval "printf '%s' \"\${$name:-}\"")"
-  printf '%s' "$value" | sed 's/&/\n/g'
+  local value rest part
+  if ! [[ "$name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+    echo "环境变量名无效: $name" >&2
+    return 1
+  fi
+  if [[ -v "$name" ]]; then value="${!name}"; else value=""; fi
+  rest="$value"
+  while :; do
+    case "$rest" in
+      *'&'*)
+        part="${rest%%&*}"
+        rest="${rest#*&}"
+        [ -n "$part" ] && printf '%s\n' "$part"
+        ;;
+      *)
+        [ -n "$rest" ] && printf '%s\n' "$rest"
+        break
+        ;;
+    esac
+  done
 }
 
 case "$mode" in
@@ -787,6 +854,10 @@ case "$mode" in
       exit 1
     fi
     env_name="$1"; shift
+    if ! [[ "$env_name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+      echo "环境变量名无效: $env_name" >&2
+      exit 1
+    fi
     # 用逐行读取代替 mapfile + 进程替换，兼容 MinGit 的 POSIX sh（无 mapfile / seq）。
     accounts=()
     while IFS= read -r line; do accounts+=("$line"); done <<EOF
@@ -834,6 +905,10 @@ EOF
       exit 1
     fi
     env_name="$1"; shift
+    if ! [[ "$env_name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+      echo "环境变量名无效: $env_name" >&2
+      exit 1
+    fi
     accounts=()
     while IFS= read -r line; do accounts+=("$line"); done <<EOF
 $(split_env "$env_name")

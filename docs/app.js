@@ -226,7 +226,7 @@
     },
     {
       id: 'envs', label: '环境变量', icon: 'key',
-      intro: '启用的变量注入任务进程；同名变量按排序靠后的值生效。',
+      intro: '启用的变量注入任务进程；同名启用变量按列表顺序用 & 拼接。',
       endpoints: [
         {
           id: 'envs-list', method: 'GET', path: '/envs', tabs: ['open', 'api'], scope: 'envs',
@@ -933,7 +933,7 @@
     const value = env || { name: '', value: '', remarks: '' }
     openModal(env ? '编辑环境变量' : '添加环境变量', `<form data-form="env" class="form-grid">
       <label class="field"><span>变量名称</span><input name="name" required value="${escapeHTML(value.name)}" placeholder="例如：DEMO_TOKEN"></label>
-      <label class="field"><span>变量值</span><textarea name="value" rows="3" required placeholder="演示值">${escapeHTML(value.value)}</textarea><small>仅启用的变量会注入脚本进程；同名变量按排序靠后的值生效。</small></label>
+      <label class="field"><span>变量值</span><textarea name="value" rows="3" required placeholder="演示值">${escapeHTML(value.value)}</textarea><small>仅启用的变量会注入脚本进程；同名启用变量按列表顺序用 & 拼接。</small></label>
       <label class="field"><span>备注</span><input name="remarks" value="${escapeHTML(value.remarks || '')}" placeholder="可选"></label>
       <div class="actions" style="justify-content:flex-end;margin-top:4px"><button type="button" class="button" data-close-modal>取消</button><button type="submit" class="button primary">${icon('check', 14)}${env ? '保存变量' : '添加变量'}</button></div>
       ${env ? `<input type="hidden" name="id" value="${env.id}">` : ''}

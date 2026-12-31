@@ -231,7 +231,7 @@ export const apiGroups = [
     id: 'envs',
     label: '环境变量',
     icon: 'KeyRound',
-    intro: '变量在任务运行时注入进程；同名变量按排序靠后的启用值覆盖。status：0 启用、1 停用。对齐青龙 Env 模型：对象只有数字 id，没有 _id。应用需要 envs 权限。',
+    intro: '变量在任务运行时注入进程；同名启用变量按列表顺序用 & 拼接。status：0 启用、1 停用。对齐青龙 Env 模型：对象只有数字 id，没有 _id。应用需要 envs 权限。',
     endpoints: [
       {
         id: 'envs-list', method: 'GET', path: '/envs', scope: 'envs', tabs: openAndApi,
@@ -685,6 +685,16 @@ export const apiGroups = [
         response: { code: 200, data: { python: '/usr/bin/python3.10', version: '3.10.13', path: '/app/data/packages/venv', reinstalled: 2, reinstalledIds: [1, 3], output: '' } },
       },
       {
+        id: 'system-browser', method: 'GET', path: '/system/browser', tabs: apiOnly,
+        summary: '内置浏览器状态', description: '返回内置浏览器的安装、运行、CDP 地址与同端口代理地址。可在「设置 → 运行环境」按需下载安装，启用后任务运行前自动就绪；脚本通过 RY_BROWSER / CABBAGE_BROWSER_CDP_URL 获取地址。',
+        response: { code: 200, data: { enabled: true, available: true, running: true, path: '/app/data/packages/browser/chrome-headless-shell', port: 16002, cdpUrl: 'http://127.0.0.1:16002', samePortCdpUrl: 'http://127.0.0.1:5700/cdp/<token>', profilePath: '/app/data/packages/browser-profile', installable: true, version: 'Google Chrome for Testing 159.0.8154.112', error: '', external: false, noSandbox: false, idleMinutes: 10 } },
+      },
+      {
+        id: 'system-browser-control', method: 'POST', path: '/system/browser/start|stop', tabs: apiOnly,
+        summary: '启动或停止内置浏览器', description: '按路径显式启动或停止面板托管的 CDP 浏览器；配置外部 browserCDPURL 时不托管本地进程。',
+        response: { code: 200, data: { enabled: true, running: true, cdpUrl: 'http://127.0.0.1:16002' } },
+      },
+      {
         id: 'system-config-get', method: 'GET', path: '/system/config', tabs: apiOnly,
         summary: '读取系统配置（青龙）', description: '对齐青龙：返回 {id,type,info:{timezone,lang,...},signedUpdates}；info 同时带面板的 concurrency/timeout 等设置。',
         response: { code: 200, data: { id: 1, type: 'systemConfig', info: { timezone: 'Asia/Shanghai', lang: 'zh', concurrency: '4', timeout: '3600' }, signedUpdates: false } },
@@ -696,7 +706,7 @@ export const apiGroups = [
       },
       {
         id: 'system-settings-put', method: 'PUT', path: '/system/settings', tabs: apiOnly,
-        summary: '保存系统设置', description: '支持部分更新：concurrency（1–32）/ timeout（1–604800 秒）/ retentionDays（1–3650）/ githubRepo / githubProxy / webhookURL / notifyFailures / npmMirror / pythonMirror / linuxMirror / pythonPath / pythonVersion / autoInstallDeps / autoBackupEnabled / autoBackupTime（HH:MM）/ autoBackupCleanupEnabled / autoBackupKeepDays（1–3650）/ autoBackupCleanupTime（HH:MM）/ allowUnsignedUpdates / ipLocationEnabled / ipLocationURL / trustedProxies / outboundAllowlist。镜像与归属地接口为 HTTP(S) URL，留空使用默认源；pythonPath 需为存在的文件，pythonVersion 形如 3.11；可信代理与黑名单会拒绝过宽网段和会封禁当前来源的条目。未知键会返回 400。',
+        summary: '保存系统设置', description: '支持部分更新：concurrency（1–32）/ timeout（1–604800 秒）/ retentionDays（1–3650）/ githubRepo / githubProxy / webhookURL / notifyFailures / npmMirror / pythonMirror / linuxMirror / pythonPath / pythonVersion / autoInstallDeps / autoBackupEnabled / autoBackupTime（HH:MM）/ autoBackupCleanupEnabled / autoBackupKeepDays（1–3650）/ autoBackupCleanupTime（HH:MM）/ allowUnsignedUpdates / ipLocationEnabled / ipLocationURL / trustedProxies / outboundAllowlist / browserEnabled / browserPort（1–65535）/ browserIdleMinutes（0–1440）/ browserNoSandbox / browserCDPURL / browserPath / runtimeBrowserMirror。镜像与归属地接口为 HTTP(S) URL，留空使用默认源；pythonPath 与 browserPath 需为存在的文件，pythonVersion 形如 3.11；可信代理与黑名单会拒绝过宽网段和会封禁当前来源的条目。未知键会返回 400。',
         body: { concurrency: '8', timeout: '3600', retentionDays: '30', npmMirror: 'https://registry.npmmirror.com', pythonMirror: 'https://pypi.tuna.tsinghua.edu.cn/simple', linuxMirror: 'https://mirrors.tuna.tsinghua.edu.cn/ubuntu/', pythonPath: '', pythonVersion: '3.11' },
         response: { code: 200, data: null },
       },

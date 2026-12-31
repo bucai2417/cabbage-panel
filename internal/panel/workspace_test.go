@@ -530,6 +530,57 @@ func TestTaskHelperBootstrapsBash(test *testing.T) {
 	}
 }
 
+func TestTaskHelperSplitEnv(test *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		test.Skip("bash unavailable")
+	}
+	dir := test.TempDir()
+	target := filepath.Join(dir, "task")
+	if err := os.WriteFile(target, []byte(taskHelperSource), 0700); err != nil {
+		test.Fatal(err)
+	}
+	script := filepath.Join(dir, "echo.py")
+	if err := os.WriteFile(script, []byte("import os, sys\nprint('ACCOUNT=' + repr(os.environ['COOKIE']))\nprint('ARG=' + repr(sys.argv[1:]))\n"), 0600); err != nil {
+		test.Fatal(err)
+	}
+	python := findPython()
+	// 含引号、反引号、$、通配符与尾随 & 的账号值必须逐字保留。
+	first := `a="q"$HOME*glob*`
+	second := "b=`id`"
+	run := func(value string, args ...string) (string, error) {
+		command := exec.Command("bash", append([]string{target, script}, args...)...)
+		command.Dir = dir
+		command.Env = append(os.Environ(), "COOKIE="+value, "CABBAGE_PYTHON="+python, "PYTHONIOENCODING=utf-8", "PYTHONUTF8=1")
+		output, err := command.CombinedOutput()
+		return string(output), err
+	}
+	output, err := run(first+"&"+second+"&", "desi", "COOKIE", "1", "2", "3")
+	if err != nil {
+		test.Fatalf("desi failed: %v\n%s", err, output)
+	}
+	if !strings.Contains(output, "ACCOUNT='"+first+"'") || !strings.Contains(output, "ACCOUNT='"+second+"'") {
+		test.Fatalf("desi values corrupted: %s", output)
+	}
+	if strings.Count(output, "ACCOUNT=") != 2 {
+		test.Fatalf("trailing & produced an empty account: %s", output)
+	}
+	output, err = run(first+"&"+second, "conc", "COOKIE", "1-2")
+	if err != nil {
+		test.Fatalf("conc failed: %v\n%s", err, output)
+	}
+	if !strings.Contains(output, "ACCOUNT='"+first+"'") || !strings.Contains(output, "ACCOUNT='"+second+"'") {
+		test.Fatalf("conc values corrupted: %s", output)
+	}
+	marker := filepath.Join(dir, "PWNED")
+	output, err = run(first, "desi", "X;touch "+marker, "1")
+	if err == nil {
+		test.Fatalf("invalid variable name should fail: %s", output)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		test.Fatal("invalid variable name executed injected command")
+	}
+}
+
 func TestSetupKeyLoggedOnFirstBootOnly(test *testing.T) {
 	root := test.TempDir()
 

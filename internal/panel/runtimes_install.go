@@ -41,7 +41,7 @@ func (app *App) runtimeInstallAPI(writer http.ResponseWriter, request *http.Requ
 	}
 	name := strings.TrimSpace(text(body["name"]))
 	switch name {
-	case "Python", "Node.js", "Git":
+	case "Python", "Node.js", "Git", "Browser":
 	default:
 		fail(writer, 400, "不支持的运行时: "+name)
 		return
@@ -59,6 +59,14 @@ func (app *App) runtimeInstallAPI(writer http.ResponseWriter, request *http.Requ
 		return
 	}
 	asset := runtimeAssetFor(name)
+	if name == "Browser" {
+		asset = browserAssetFor()
+		if asset == nil || asset.SHA256 == "" || asset.Size <= 0 {
+			fail(writer, 400, "当前平台没有可用的浏览器安装包，请手动指定浏览器路径或外部 CDP 地址")
+			return
+		}
+		app.browserStop()
+	}
 	if asset == nil && !(name == "Git" && mambaInstallSupported()) && !hasSystemPackageManager() {
 		fail(writer, 400, "当前平台没有可用的自动安装方式，请参考提示手动安装")
 		return
@@ -121,6 +129,9 @@ func (app *App) installRuntime(ctx context.Context, name string, asset *runtimeA
 
 func (app *App) installPortableRuntime(ctx context.Context, asset *runtimeAsset) error {
 	target := app.runtimeDir(asset.Runtime)
+	if asset.Runtime == "Browser" {
+		target = app.browserDir()
+	}
 	workspace := filepath.Join(app.root, "packages", "runtime", fmt.Sprintf(".tmp-%s-%d", strings.ReplaceAll(asset.Runtime, ".", ""), time.Now().UnixNano()))
 	if err := os.MkdirAll(workspace, 0700); err != nil {
 		return err
@@ -207,6 +218,12 @@ func (app *App) verifyPortableLayout(name, dir string) error {
 		} else {
 			// micromamba 前缀与 PortableGit 都是 bin/git。
 			candidates = []string{"bin/git", "git/bin/git"}
+		}
+	case "Browser":
+		if runtime.GOOS == "windows" {
+			candidates = []string{"chrome-headless-shell.exe"}
+		} else {
+			candidates = []string{"chrome-headless-shell", "chrome-headless-shell-mac-arm64/chrome-headless-shell", "chrome-headless-shell-mac-x64/chrome-headless-shell"}
 		}
 	}
 	for _, relative := range candidates {

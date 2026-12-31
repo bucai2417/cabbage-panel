@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-var settingDefaults = map[string]string{"concurrency": "4", "timeout": "3600", "retentionDays": "30", "githubRepo": "bucai2417/cabbage-panel", "githubProxy": "", "webhookURL": "", "notifyFailures": "true", "npmMirror": "", "pythonMirror": "", "linuxMirror": "", "pythonPath": "", "pythonVersion": "", "runtimePythonMirror": "", "runtimeNodeMirror": "", "runtimeGitMirror": "", "runtimeMambaMirror": "", "runtimeMambaChannel": "", "trustedProxies": "", "outboundAllowlist": "", "autoInstallDeps": "false", "allowUnsignedUpdates": "false", "ipLocationEnabled": "true", "ipLocationURL": "", "autoBackupEnabled": "false", "autoBackupTime": "03:00", "autoBackupCleanupEnabled": "true", "autoBackupKeepDays": "30", "autoBackupCleanupTime": "04:00"}
+var settingDefaults = map[string]string{"concurrency": "4", "timeout": "3600", "retentionDays": "30", "githubRepo": "bucai2417/cabbage-panel", "githubProxy": "", "webhookURL": "", "notifyFailures": "true", "npmMirror": "", "pythonMirror": "", "linuxMirror": "", "pythonPath": "", "pythonVersion": "", "runtimePythonMirror": "", "runtimeNodeMirror": "", "runtimeGitMirror": "", "runtimeMambaMirror": "", "runtimeMambaChannel": "", "trustedProxies": "", "outboundAllowlist": "", "autoInstallDeps": "false", "allowUnsignedUpdates": "false", "ipLocationEnabled": "true", "ipLocationURL": "", "autoBackupEnabled": "false", "autoBackupTime": "03:00", "autoBackupCleanupEnabled": "true", "autoBackupKeepDays": "30", "autoBackupCleanupTime": "04:00", "browserEnabled": "false", "browserPort": "16002", "browserIdleMinutes": "10", "browserNoSandbox": "false", "browserCDPURL": "", "browserPath": "", "runtimeBrowserMirror": ""}
 
 func (app *App) settings() Object {
 	result := Object{}
@@ -29,17 +29,23 @@ func (app *App) saveSettings(body Object) error {
 			return fmt.Errorf("不支持的设置项: %s", key)
 		}
 		switch key {
-		case "concurrency", "timeout", "retentionDays", "autoBackupKeepDays":
-			maximum := int64(32)
+		case "concurrency", "timeout", "retentionDays", "autoBackupKeepDays", "browserPort", "browserIdleMinutes":
+			minimum, maximum := int64(1), int64(32)
 			if key == "timeout" {
 				maximum = 604800
 			}
 			if key == "retentionDays" || key == "autoBackupKeepDays" {
 				maximum = 3650
 			}
+			if key == "browserPort" {
+				maximum = 65535
+			}
+			if key == "browserIdleMinutes" {
+				minimum, maximum = 0, 1440
+			}
 			number := integer(value)
-			if number < 1 || number > maximum || text(value) != fmt.Sprint(number) {
-				return fmt.Errorf("%s 需为 1–%d 的整数", key, maximum)
+			if number < minimum || number > maximum || text(value) != fmt.Sprint(number) {
+				return fmt.Errorf("%s 需为 %d–%d 的整数", key, minimum, maximum)
 			}
 		case "githubRepo":
 			if text(value) != "" && !regexp.MustCompile("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$").MatchString(text(value)) {
@@ -56,7 +62,7 @@ func (app *App) saveSettings(body Object) error {
 			if text(value) != "" && !validHTTP(text(value)) {
 				return errors.New("Webhook 地址无效")
 			}
-		case "notifyFailures", "autoInstallDeps", "allowUnsignedUpdates", "ipLocationEnabled", "autoBackupEnabled", "autoBackupCleanupEnabled":
+		case "notifyFailures", "autoInstallDeps", "allowUnsignedUpdates", "ipLocationEnabled", "autoBackupEnabled", "autoBackupCleanupEnabled", "browserEnabled", "browserNoSandbox":
 			if text(value) != "true" && text(value) != "false" {
 				return fmt.Errorf("%s 只能为 true 或 false", key)
 			}
@@ -66,7 +72,7 @@ func (app *App) saveSettings(body Object) error {
 			if err != nil || parsed.Format("15:04") != strings.TrimSpace(text(value)) {
 				return fmt.Errorf("%s 格式应为 HH:MM，例如 03:00", key)
 			}
-		case "npmMirror", "pythonMirror", "linuxMirror", "runtimePythonMirror", "runtimeNodeMirror", "runtimeGitMirror", "runtimeMambaMirror":
+		case "npmMirror", "pythonMirror", "linuxMirror", "runtimePythonMirror", "runtimeNodeMirror", "runtimeGitMirror", "runtimeMambaMirror", "runtimeBrowserMirror":
 			if address := strings.TrimSpace(text(value)); address != "" && !validHTTP(address) {
 				return errors.New("镜像地址必须是无内嵌凭证的 HTTP(S) URL")
 			}
@@ -75,13 +81,17 @@ func (app *App) saveSettings(body Object) error {
 			if address := strings.TrimSpace(text(value)); address != "" && !validHTTP(address) {
 				return errors.New("conda 频道必须是无内嵌凭证的 HTTP(S) URL")
 			}
-		case "pythonPath":
+		case "pythonPath", "browserPath":
 			// 留空表示自动检测；非空必须是存在的文件。
 			if path := strings.TrimSpace(text(value)); path != "" {
 				info, err := os.Stat(path)
 				if err != nil || info.IsDir() {
-					return errors.New("Python 路径不存在或不是可执行文件")
+					return errors.New(key + " 路径不存在或不是可执行文件")
 				}
+			}
+		case "browserCDPURL":
+			if address := strings.TrimSpace(text(value)); address != "" && !validHTTP(address) {
+				return errors.New("外部 CDP 地址必须是无内嵌凭证的 HTTP(S) URL")
 			}
 		case "pythonVersion":
 			// 形如 3.10、3.12；留空表示不指定。
